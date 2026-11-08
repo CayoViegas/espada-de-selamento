@@ -1,0 +1,23 @@
+"""
+Persistent global game state across stages.
+Stores unlocked stages, collected seals, story flags, and player progression.
+"""
+
+class GameState:
+    DEFAULT_MAX_HP = 6
+
+    def __init__(self):
+        self.player_max_hp = self.DEFAULT_MAX_HP
+        self.player_hp = self.DEFAULT_MAX_HP
+        self.seals_collected = 0
+        self.unlocked_stages = {"stage_01", "secret_02"}
+        self.flags = {
+            "stage_01_cleared": False,
+            "secret_02_cleared": False,
+            "secret_01_unlocked": False,
+        }
+        self.last_stage_id = "lobby"
+
+    def reset_for_stage(self):
+        """Restores health and basic conditions when testing a new stage."""
+        self.player_hp = self.player_max_hp
