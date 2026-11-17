@@ -21,6 +21,7 @@ from core.scene_manager import SceneManager
 # Stage registrations
 from stages.lobby.lobby_stage import LobbyStage
 from stages.stage_01_sword.stage_01 import Stage01Sword
+from stages.stage_02_timing.stage_02 import Stage02Timing
 from stages.secret_02_shifter.secret_02 import Secret02Shifter
 
 
@@ -49,6 +50,7 @@ class Engine:
         # Register stages in the state machine
         self.scene_manager.register_stage("lobby", LobbyStage)
         self.scene_manager.register_stage("stage_01", Stage01Sword)
+        self.scene_manager.register_stage("stage_02", Stage02Timing)
         self.scene_manager.register_stage("secret_02", Secret02Shifter)
 
         # Start directly in the top-down lobby
