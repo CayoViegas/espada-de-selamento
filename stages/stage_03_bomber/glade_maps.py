@@ -19,8 +19,9 @@ TILE_WALL_PERIMETER = 1
 TILE_WALL_PILLAR = 2
 TILE_BLOCK_TRUNK = 3
 TILE_BLOCK_BUSH = 4
-TILE_PATH = 5      # Narrow dirt forest trail leading between glades
-TILE_ALTAR = 6     # Ancient stone sanctuary altar centerpiece
+TILE_PATH = 5         # Narrow dirt forest trail leading between glades
+TILE_ALTAR = 6        # Ancient stone sanctuary altar centerpiece
+TILE_SECRET_TREE = 7  # Distinct mystical tree concealing a destructible secret path
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,9 @@ class GladeExit:
     target_spawn_y: int
     requires_clear: bool = True
     label: str = ""
-    label_color_key: str = "gold"  # "green", "red", "gold"
+    label_color_key: str = "gold"  # "green", "red", "gold", "purple"
+    is_secret: bool = False
+    is_lobby_warp: bool = False
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,19 @@ def get_forest_glades() -> dict[str, GladeConfig]:
                     label="▲ Altar Final",
                     label_color_key="gold",
                 ),
+                GladeExit(
+                    tile_x=12,
+                    tile_y=6,
+                    direction="east",
+                    target_glade_id="lobby",
+                    target_spawn_x=0,
+                    target_spawn_y=0,
+                    requires_clear=False,
+                    label="SECRETO ►",
+                    label_color_key="purple",
+                    is_secret=True,
+                    is_lobby_warp=True,
+                ),
             ),
             patrol_spawns=((7, 1),),
             stalker_spawns=((11, 1), (11, 11), (9, 5), (7, 9)),
@@ -258,8 +274,13 @@ def build_glade_grid(config: GladeConfig) -> list[list[int]]:
     # Collect tiles that must remain open (doorway corridors & spawn pockets)
     protected_floor: set[tuple[int, int]] = set()
     doorway_tiles: set[tuple[int, int]] = set()
+    secret_tree_tiles: set[tuple[int, int]] = set()
 
     for ex in config.exits:
+        if ex.is_secret:
+            secret_tree_tiles.add((ex.tile_x, ex.tile_y))
+            continue
+
         doorway_tiles.add((ex.tile_x, ex.tile_y))
         for tx, ty in _get_inward_tiles(ex):
             protected_floor.add((tx, ty))
@@ -285,7 +306,9 @@ def build_glade_grid(config: GladeConfig) -> list[list[int]]:
         for c in range(GRID_COLS):
             is_perimeter = (r == 0 or r == GRID_ROWS - 1 or c == 0 or c == GRID_COLS - 1)
 
-            if (c, r) in doorway_tiles:
+            if (c, r) in secret_tree_tiles:
+                row.append(TILE_SECRET_TREE)
+            elif (c, r) in doorway_tiles:
                 row.append(TILE_PATH)
             elif is_perimeter:
                 row.append(TILE_WALL_PERIMETER)

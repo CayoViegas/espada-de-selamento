@@ -18,6 +18,7 @@ from core.constants import (
     COLOR_LIGHT_GRAY,
     COLOR_BLACK,
     COLOR_BLUE,
+    COLOR_ORANGE,
 )
 from stages.base_stage import BaseStage
 from shared.ui.text_renderer import TextRenderer
@@ -127,8 +128,9 @@ class LobbyStage(BaseStage):
             Pedestal("stage_04", "Stage 4: Cidadela dos Esquecidos", "Castlevania Platformer", 320, 95, COLOR_GOLD, False),
             Pedestal("stage_05", "Stage 5: Colina da Floresta", "Pong Boss Battle", 430, 95, COLOR_GOLD, False),
             Pedestal("stage_06", "Stage 6: Pináculo da Torre", "Tower Defense", 540, 95, COLOR_GOLD, False),
-            Pedestal("stage_07", "Stage 7: Caverna do Vazio", "Fear & Hunger Turn-Based", 250, 260, COLOR_RED, False),
-            Pedestal("secret_01", "Secret 1: Os Esgotos", "Celeste Precision Platformer", 390, 260, COLOR_MID_GRAY, False),
+            Pedestal("stage_07", "Stage 7: Caverna do Vazio", "Fear & Hunger Turn-Based", 180, 260, COLOR_RED, False),
+            Pedestal("secret_01", "Secret 1: Os Esgotos", "Celeste Precision Platformer", 320, 268, COLOR_MID_GRAY, False),
+            Pedestal("secret_03", "Secret 3: Interior da Torre", "Contra Boss Battle", 460, 260, COLOR_ORANGE, False),
         ]
 
         # Atmospheric particles
@@ -142,7 +144,14 @@ class LobbyStage(BaseStage):
         elif previous_stage_id == "stage_02":
             self.player_x, self.player_y = 100.0, 135.0
         elif previous_stage_id == "stage_03":
-            self.player_x, self.player_y = 210.0, 135.0
+            if self.game_state.flags.pop("stage_03_secret_warp", False):
+                # Arrived via the hidden forest passage -> place right beside Secret 3 pedestal
+                self.player_x, self.player_y = 460.0, 222.0
+                self.facing = (0, 1)
+                self.particles.burst(self.player_x, self.player_y, count=24, color=COLOR_PURPLE, speed=90.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_GOLD, speed=65.0, size=2.5)
+            else:
+                self.player_x, self.player_y = 210.0, 135.0
         elif previous_stage_id == "secret_02":
             self.player_x, self.player_y = 480.0, 200.0
 

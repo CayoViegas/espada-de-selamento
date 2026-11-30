@@ -45,6 +45,7 @@ from stages.stage_03_bomber.glade_maps import (
     TILE_BLOCK_BUSH,
     TILE_PATH,
     TILE_ALTAR,
+    TILE_SECRET_TREE,
     GladeExit,
     GladeConfig,
     get_forest_glades,
@@ -137,6 +138,7 @@ class Stage03Bomber(BaseStage):
     TILE_BLOCK_BUSH = TILE_BLOCK_BUSH
     TILE_PATH = TILE_PATH
     TILE_ALTAR = TILE_ALTAR
+    TILE_SECRET_TREE = TILE_SECRET_TREE
 
     # Player Dimensions & Baseline Dynamics
     PLAYER_SIZE = 16
@@ -161,6 +163,15 @@ class Stage03Bomber(BaseStage):
     COLOR_CANOPY_DARK = (24, 58, 32)
     COLOR_CANOPY_MID = (36, 86, 44)
     COLOR_CANOPY_LIGHT = (56, 122, 60)
+
+    # Distinct Mystical Tree Palette (Secret Passage Hint)
+    COLOR_SECRET_SHADOW = (38, 18, 48)
+    COLOR_SECRET_DARK = (74, 34, 86)
+    COLOR_SECRET_MID = (122, 56, 134)
+    COLOR_SECRET_LIGHT = (195, 125, 185)
+    COLOR_SECRET_TRUNK = (78, 52, 72)
+    COLOR_SECRET_DIRT = (96, 72, 102)
+    COLOR_SECRET_DIRT_EDGE = (68, 46, 76)
 
     COLOR_GRASS_LIGHT = (40, 68, 44)
     COLOR_GRASS_DARK = (35, 60, 39)
@@ -304,6 +315,7 @@ class Stage03Bomber(BaseStage):
                 "enemies": enemies,
                 "powerups": [],
                 "is_cleared": len(enemies) == 0,
+                "secret_opened": False,
             }
         return self.glade_states[glade_id]
 
@@ -397,16 +409,24 @@ class Stage03Bomber(BaseStage):
         self._update_enemies(dt)
 
     def _update_transition(self, dt: float):
-        """Smoothly fades out, swaps the glade at midpoint, and fades back in."""
+        """Smoothly fades out, swaps the glade (or warps to Lobby secret) at midpoint, and fades in."""
         self.transition_timer += dt
         if self.transition_phase == 1:
             if self.transition_timer >= self.TRANSITION_HALF_DURATION:
                 if self.pending_exit is not None:
-                    self._load_glade(
-                        self.pending_exit.target_glade_id,
-                        (self.pending_exit.target_spawn_x, self.pending_exit.target_spawn_y),
-                    )
+                    ex = self.pending_exit
                     self.pending_exit = None
+                    if ex.is_lobby_warp:
+                        # Warp player to the Sanctuary Lobby right next to Secret Stage 3 portal
+                        self.game_state.flags["stage_03_secret_warp"] = True
+                        self.game_state.flags["secret_03_discovered"] = True
+                        self.transition_phase = 0
+                        self.transition_timer = 0.0
+                        if self.scene_manager is not None:
+                            self.scene_manager.switch_to("lobby")
+                        return
+
+                    self._load_glade(ex.target_glade_id, (ex.target_spawn_x, ex.target_spawn_y))
                 self.transition_phase = 2
                 self.transition_timer = 0.0
         elif self.transition_phase == 2:
@@ -429,6 +449,9 @@ class Stage03Bomber(BaseStage):
 
     def _is_exit_unlocked(self, ex: GladeExit) -> bool:
         """Returns True if the narrow forest path exit is open to walk through."""
+        if ex.is_secret:
+            # Secret passages only open once their strange tree has been shattered by a Light Rune
+            return self.grid[ex.tile_y][ex.tile_x] == self.TILE_PATH
         return (not ex.requires_clear) or self.all_enemies_cleared
 
     def _check_rune_placement(self):
@@ -519,10 +542,10 @@ class Stage03Bomber(BaseStage):
         next_tile_x = self.tile_x + step_dx
         next_tile_y = self.tile_y + step_dy
 
-        # Check if bumping into a locked exit bramble gate
+        # Check if bumping into a locked exit bramble gate (secret trees remain silent until blasted)
         locked_exit = self._find_exit_at(next_tile_x, next_tile_y)
         if locked_exit is not None and not self._is_exit_unlocked(locked_exit):
-            if self.feedback_timer <= 0:
+            if not locked_exit.is_secret and self.feedback_timer <= 0:
                 self.trigger_feedback("DERROTE OS INIMIGOS PARA ABRIR A TRILHA!", COLOR_RED, duration=1.2)
             return
 
@@ -621,11 +644,20 @@ class Stage03Bomber(BaseStage):
                 tx = rune.tile_x + dx * step
                 ty = rune.tile_y + dy * step
 
-                # Keep flames inside the inner clearing (do not blast outside perimeter walls/exits)
-                if not (1 <= tx < self.GRID_COLS - 1 and 1 <= ty < self.GRID_ROWS - 1):
+                if not (0 <= tx < self.GRID_COLS and 0 <= ty < self.GRID_ROWS):
                     break
 
                 tile_type = self.grid[ty][tx]
+
+                # Destructible mystical secret tree on the perimeter!
+                if tile_type == self.TILE_SECRET_TREE:
+                    affected_tiles.append((tx, ty))
+                    self._open_secret_tree(tx, ty)
+                    break
+
+                # Keep flames inside the inner clearing (do not blast outside normal perimeter walls/exits)
+                if not (1 <= tx < self.GRID_COLS - 1 and 1 <= ty < self.GRID_ROWS - 1):
+                    break
 
                 if tile_type in (self.TILE_WALL_PERIMETER, self.TILE_WALL_PILLAR, self.TILE_ALTAR):
                     break
@@ -662,6 +694,19 @@ class Stage03Bomber(BaseStage):
         runes_in_blast = [r for r in self.active_runes if (r.tile_x, r.tile_y) in affected_tiles]
         for chained_rune in runes_in_blast:
             self._detonate_rune(chained_rune)
+
+    def _open_secret_tree(self, tx: int, ty: int):
+        """Shatters a mystical strange tree on the perimeter, revealing a hidden forest path."""
+        self.grid[ty][tx] = self.TILE_PATH
+        self.glade_states[self.current_glade_id]["secret_opened"] = True
+
+        bx = self.GRID_OFFSET_X + tx * self.TILE_SIZE + self.TILE_SIZE // 2
+        by = self.GRID_OFFSET_Y + ty * self.TILE_SIZE + self.TILE_SIZE // 2
+
+        self.shake.trigger(duration=0.26, magnitude=5.0)
+        self.particles.burst(bx, by, count=24, color=self.COLOR_SECRET_LIGHT, speed=110.0, size=3.5)
+        self.particles.burst(bx, by, count=14, color=COLOR_GOLD, speed=85.0, size=3.0)
+        self.trigger_feedback("★ CAMINHO SECRETO REVELADO! ★", COLOR_PURPLE, duration=2.4)
 
     def _destroy_block(self, tx: int, ty: int, block_type: int):
         """Converts block to floor, bursts debris particles, and rolls for power-up drops."""
@@ -828,11 +873,38 @@ class Stage03Bomber(BaseStage):
         if self.transition_phase != 0:
             self._draw_transition_overlay(surface)
 
+    def _draw_secret_tree(self, surface: pygame.Surface, cx: int, cy: int, shimmer: bool = False):
+        """Draws a distinct mystical violet-tinted tree hinting at a destructible secret path."""
+        pygame.draw.circle(surface, self.COLOR_SECRET_SHADOW, (cx, cy + 3), 12)
+        pygame.draw.rect(surface, self.COLOR_SECRET_TRUNK, (cx - 4, cy + 4, 8, 8))
+        pygame.draw.circle(surface, self.COLOR_SECRET_DARK, (cx, cy - 1), 11)
+        pygame.draw.circle(surface, self.COLOR_SECRET_MID, (cx - 1, cy - 3), 8)
+        pygame.draw.circle(surface, self.COLOR_SECRET_LIGHT, (cx - 3, cy - 5), 4)
+        if shimmer and int(self.anim_timer * 4.0) % 2 == 0:
+            pygame.draw.circle(surface, COLOR_GOLD, (cx + 3, cy + 2), 1)
+
     def _draw_outer_trails(self, surface: pygame.Surface, off_x: int, off_y: int):
-        """Carves narrow earthy forest corridors extending outward from each glade exit."""
+        """Carves narrow forest trails (and subtle strange-tree secret paths) into the outer canopy."""
         for ex in self.current_glade.exits:
             ex_x = self.GRID_OFFSET_X + ex.tile_x * self.TILE_SIZE + off_x
             ex_y = self.GRID_OFFSET_Y + ex.tile_y * self.TILE_SIZE + off_y
+
+            if ex.is_secret:
+                is_open = self._is_exit_unlocked(ex)
+                if ex.direction == "east":
+                    if is_open:
+                        # Mystical twilight dirt trail extending East flanked by strange trees
+                        trail = pygame.Rect(ex_x, ex_y, INTERNAL_WIDTH - ex_x, self.TILE_SIZE)
+                        pygame.draw.rect(surface, self.COLOR_SECRET_DIRT, trail)
+                        pygame.draw.rect(surface, self.COLOR_SECRET_DIRT_EDGE, trail, width=2)
+                        for tx_px in range(ex_x + self.TILE_SIZE, INTERNAL_WIDTH + self.TILE_SIZE, self.TILE_SIZE):
+                            self._draw_secret_tree(surface, tx_px + self.TILE_SIZE // 2, ex_y - self.TILE_SIZE // 2)
+                            self._draw_secret_tree(surface, tx_px + self.TILE_SIZE // 2, ex_y + self.TILE_SIZE + self.TILE_SIZE // 2)
+                    else:
+                        # Subtle narrow line of different violet-tinted trees hinting at the hidden path
+                        for tx_px in range(ex_x + self.TILE_SIZE, INTERNAL_WIDTH + self.TILE_SIZE, self.TILE_SIZE):
+                            self._draw_secret_tree(surface, tx_px + self.TILE_SIZE // 2, ex_y + self.TILE_SIZE // 2, shimmer=True)
+                continue
 
             if ex.direction == "west":
                 trail = pygame.Rect(0, ex_y, ex_x + self.TILE_SIZE, self.TILE_SIZE)
@@ -911,6 +983,12 @@ class Stage03Bomber(BaseStage):
                     pygame.draw.circle(surface, self.COLOR_BERRY, (cx - 4, cy + 2), 2)
                     pygame.draw.circle(surface, self.COLOR_BERRY, (cx + 4, cy + 1), 2)
 
+                elif tile_type == self.TILE_SECRET_TREE:
+                    # Destructible Mystical Strange Tree concealing the secret path
+                    cx, cy = rect.center
+                    pygame.draw.rect(surface, self.COLOR_SECRET_SHADOW, rect)
+                    self._draw_secret_tree(surface, cx, cy, shimmer=True)
+
                 elif tile_type == self.TILE_ALTAR:
                     # Sacred Forest Stone Altar Centerpiece
                     cx, cy = rect.center
@@ -930,6 +1008,9 @@ class Stage03Bomber(BaseStage):
             )
             cx, cy = rect.center
             if not self._is_exit_unlocked(ex):
+                # Secret exits stay disguised as strange trees until blasted open
+                if ex.is_secret:
+                    continue
                 # Locked thorny vine barricade
                 pygame.draw.line(surface, self.COLOR_BRAMBLE_DARK, rect.topleft, rect.bottomright, 4)
                 pygame.draw.line(surface, self.COLOR_BRAMBLE_DARK, rect.topright, rect.bottomleft, 4)
@@ -946,7 +1027,10 @@ class Stage03Bomber(BaseStage):
                     pts = [(cx - 6 - pulse, cy), (cx + 3 - pulse, cy - 6), (cx + 3 - pulse, cy + 6)]
                 else:
                     pts = [(cx + 6 + pulse, cy), (cx - 3 + pulse, cy - 6), (cx - 3 + pulse, cy + 6)]
-                pygame.draw.polygon(surface, COLOR_GOLD, pts)
+                arrow_col = COLOR_PURPLE if ex.is_secret else COLOR_GOLD
+                pygame.draw.polygon(surface, arrow_col, pts)
+                if ex.is_secret:
+                    pygame.draw.polygon(surface, COLOR_GOLD, pts, width=1)
 
     def _draw_exit_indicators(self, surface: pygame.Surface, off_x: int, off_y: int):
         """Draws clear route signs inside the entrance fork and above open exits."""
@@ -1110,11 +1194,11 @@ class Stage03Bomber(BaseStage):
 
         # Node positions inside the mini-map panel
         nodes = {
-            "altar": (82, 102),
-            "easy_2": (46, 126),
-            "easy_1": (46, 154),
-            "hard_1": (118, 140),
-            "entrance": (82, 180),
+            "altar": (78, 102),
+            "easy_2": (44, 126),
+            "easy_1": (44, 154),
+            "hard_1": (108, 140),
+            "entrance": (78, 180),
         }
         edges = [
             ("entrance", "easy_1"),
@@ -1127,6 +1211,15 @@ class Stage03Bomber(BaseStage):
         # Draw connecting forest paths
         for a, b in edges:
             pygame.draw.line(surface, (75, 100, 78), nodes[a], nodes[b], 2)
+
+        # Reveal secret exit node once discovered in hard_1
+        secret_revealed = bool(self.glade_states.get("hard_1", {}).get("secret_opened", False))
+        if secret_revealed:
+            secret_node = (136, 140)
+            pygame.draw.line(surface, COLOR_PURPLE, nodes["hard_1"], secret_node, 2)
+            pygame.draw.circle(surface, COLOR_PURPLE, secret_node, 7)
+            pygame.draw.circle(surface, COLOR_GOLD, secret_node, 7, width=1)
+            TextRenderer.draw_text(surface, "?", secret_node[0], secret_node[1] - 5, size=10, color=COLOR_GOLD, align="center")
 
         # Draw glade nodes
         short_labels = {
