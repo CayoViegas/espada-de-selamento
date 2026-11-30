@@ -1,17 +1,12 @@
 """
 STAGE 3: Forest of Echoes (Floresta dos Ecos).
 Genre-Shifter: Bomberman Maze / Pokémon-style discrete grid navigation.
-Step 2: Destructible Forest Blocks (Trunks & Bushes) and Power-Ups:
-- 13x13 grid with perimeter walls and classic indestructible stone pillars.
-- Destructible forest blocks: Ancient Tree Trunks and Foliage Bushes.
-- Default initial blast radius reduced to 1 tile.
-- Explosions incinerate blocks, stopping flame propagation at the destroyed block.
-- Power-up drops:
-  - Fire Up (+1 Blast Radius)
-  - Bomb Up (+1 Simultaneous Light Rune)
-  - Speed Up (+Walking Speed)
-  - Heart (Restore 1 Life Heart)
-- Power-ups are collected upon walking onto their tile, or incinerated if caught in a blast.
+Step 3: Grid-Based Forest Enemies (Patrol vs Aggressive Hunters):
+- 13x13 grid with perimeter walls, stone pillars, destructible trunks & bushes.
+- Light Rune placement with cross-shaped explosions (+) and collectible power-ups.
+- PatrolBeetle: Basic forest enemy that patrols corridors and turns on obstacles.
+- EchoStalker: Aggressive hunter with line-of-sight charges and short-range BFS pursuit.
+- Blast elimination of enemies, contact damage, and enemy counter telemetry.
 """
 import math
 import random
@@ -36,6 +31,7 @@ from core.constants import (
 from stages.base_stage import BaseStage
 from shared.ui.text_renderer import TextRenderer
 from shared.fx.effects import ParticleEmitter, ScreenShake
+from stages.stage_03_bomber.enemies import GridEnemy, PatrolBeetle, EchoStalker
 
 
 class LightRune:
@@ -136,6 +132,12 @@ class Stage03Bomber(BaseStage):
     # Drop Chance (45% probability per destroyed block)
     POWERUP_DROP_CHANCE = 0.45
 
+    # Enemy Collision & Spawn Layout
+    ENEMY_CONTACT_RADIUS = 13.0
+    MAP_SEED = 42
+    PATROL_SPAWN_TILES = [(11, 1), (1, 11), (7, 5)]
+    STALKER_SPAWN_TILES = [(11, 11), (9, 9)]
+
     # Forest Theme Palette
     COLOR_FOREST_BG = (14, 20, 16)
     COLOR_GRASS_LIGHT = (32, 48, 36)
@@ -192,6 +194,10 @@ class Stage03Bomber(BaseStage):
         self.active_explosions: list[ExplosionFlame] = []
         self.powerups: list[PowerUp] = []
 
+        # Grid Enemies
+        self.enemies: list[GridEnemy] = []
+        self.all_enemies_cleared = False
+
         # Floating HUD Feedback text
         self.feedback_text = ""
         self.feedback_color = COLOR_GOLD
@@ -202,14 +208,16 @@ class Stage03Bomber(BaseStage):
         self.shake = ScreenShake()
         self.anim_timer = 0.0
 
-        # Build grid map
+        # Build grid map and spawn enemies
         self.grid: list[list[int]] = []
         self._build_grid()
+        self._spawn_enemies()
 
     def _build_grid(self):
         """Constructs 13x13 grid with perimeter walls, indestructible pillars, and scattered blocks."""
         self.grid = []
-        random.seed(42)  # Deterministic layout for consistent puzzle design
+        # Local RNG keeps map geometry deterministic without altering global random state
+        rng = random.Random(self.MAP_SEED)
 
         for r in range(self.GRID_ROWS):
             row = []
@@ -231,16 +239,39 @@ class Stage03Bomber(BaseStage):
                     if is_safe_spawn:
                         row.append(self.TILE_FLOOR)
                     else:
-                        # ~55% chance of a destructible block (mix of Trunks and Bushes)
-                        if random.random() < 0.58:
-                            block_type = self.TILE_BLOCK_TRUNK if random.random() < 0.50 else self.TILE_BLOCK_BUSH
+                        # ~58% chance of a destructible block (mix of Trunks and Bushes)
+                        if rng.random() < 0.58:
+                            block_type = self.TILE_BLOCK_TRUNK if rng.random() < 0.50 else self.TILE_BLOCK_BUSH
                             row.append(block_type)
                         else:
                             row.append(self.TILE_FLOOR)
             self.grid.append(row)
 
+    def _spawn_enemies(self):
+        """Spawns basic patrol beetles and aggressive echo stalkers with guaranteed open space."""
+        self.enemies.clear()
+        self.all_enemies_cleared = False
+
+        def clear_spawn_pocket(tx: int, ty: int):
+            self.grid[ty][tx] = self.TILE_FLOOR
+            # Ensure at least one cardinal neighbor is open so the enemy can immediately patrol
+            for dx, dy in [(-1, 0), (0, -1), (1, 0), (0, 1)]:
+                nx, ny = tx + dx, ty + dy
+                if 1 <= nx < self.GRID_COLS - 1 and 1 <= ny < self.GRID_ROWS - 1:
+                    if self.grid[ny][nx] not in (self.TILE_WALL_PERIMETER, self.TILE_WALL_PILLAR):
+                        self.grid[ny][nx] = self.TILE_FLOOR
+                        break
+
+        for ex, ey in self.PATROL_SPAWN_TILES:
+            clear_spawn_pocket(ex, ey)
+            self.enemies.append(PatrolBeetle(ex, ey, self.GRID_OFFSET_X, self.GRID_OFFSET_Y, self.TILE_SIZE))
+
+        for ex, ey in self.STALKER_SPAWN_TILES:
+            clear_spawn_pocket(ex, ey)
+            self.enemies.append(EchoStalker(ex, ey, self.GRID_OFFSET_X, self.GRID_OFFSET_Y, self.TILE_SIZE))
+
     def enter(self, previous_stage_id: str | None = None):
-        """Reset player, attributes, runes, and blocks when entering or restarting."""
+        """Reset player, attributes, runes, blocks, and enemies when entering or restarting."""
         self.tile_x = self.spawn_tile_x
         self.tile_y = self.spawn_tile_y
         self.target_tile_x = self.spawn_tile_x
@@ -264,6 +295,7 @@ class Stage03Bomber(BaseStage):
         self.feedback_timer = 0.0
 
         self._build_grid()
+        self._spawn_enemies()
         self._update_pixel_position()
 
     def exit(self):
@@ -312,6 +344,9 @@ class Stage03Bomber(BaseStage):
 
         # 4. Update Explosions & Hazard Check
         self._update_explosions(dt)
+
+        # 5. Update Grid Enemies & Player Contact Check
+        self._update_enemies(dt)
 
     def trigger_feedback(self, text: str, color: tuple[int, int, int] = COLOR_GOLD, duration: float = 1.1):
         """Displays temporary floating notification in the HUD."""
@@ -570,7 +605,7 @@ class Stage03Bomber(BaseStage):
             self.particles.burst(bx, by, count=12, color=COLOR_GOLD, speed=60.0)
 
     def _update_explosions(self, dt: float):
-        """Updates explosion flame timers and checks hazards against the player."""
+        """Updates explosion flame timers and checks hazards against player and enemies."""
         remaining_flames: list[ExplosionFlame] = []
 
         for flame in self.active_explosions:
@@ -578,7 +613,7 @@ class Stage03Bomber(BaseStage):
             if not flame.is_expired:
                 remaining_flames.append(flame)
 
-                # Check if player occupies any tile inside the flame
+                # 1. Check if player occupies any tile inside the flame
                 player_occupied_tiles = [(self.tile_x, self.tile_y)]
                 if self.is_moving:
                     player_occupied_tiles.append((self.target_tile_x, self.target_tile_y))
@@ -587,10 +622,59 @@ class Stage03Bomber(BaseStage):
                 if is_player_hit and self.invulnerable_timer <= 0:
                     self._damage_player()
 
+                # 2. Check if any alive enemy is caught in the flame
+                for enemy in self.enemies:
+                    if not enemy.is_dead:
+                        if any(tile in flame.affected_tiles for tile in enemy.get_occupied_tiles()):
+                            self._kill_enemy(enemy)
+
         self.active_explosions = remaining_flames
 
+    def _is_enemy_walkable(self, tx: int, ty: int) -> bool:
+        """Returns True if an enemy can step onto grid tile (tx, ty)."""
+        if tx < 0 or tx >= self.GRID_COLS or ty < 0 or ty >= self.GRID_ROWS:
+            return False
+
+        if self.grid[ty][tx] != self.TILE_FLOOR:
+            return False
+
+        # Enemies cannot walk onto active planted runes
+        for rune in self.active_runes:
+            if rune.tile_x == tx and rune.tile_y == ty:
+                return False
+
+        return True
+
+    def _update_enemies(self, dt: float):
+        """Updates all alive grid enemies and checks contact damage against the player."""
+        player_tile = (self.tile_x, self.tile_y)
+        for enemy in self.enemies:
+            if enemy.is_dead:
+                continue
+
+            enemy.update(dt, player_tile, self._is_enemy_walkable)
+
+            # Check direct body contact with player
+            dist = math.hypot(enemy.pixel_x - self.pixel_x, enemy.pixel_y - self.pixel_y)
+            if dist < self.ENEMY_CONTACT_RADIUS and self.invulnerable_timer <= 0:
+                self._damage_player()
+
+    def _kill_enemy(self, enemy: GridEnemy):
+        """Eliminates an enemy caught in a rune explosion and updates clear status."""
+        enemy.is_dead = True
+        self.shake.trigger(duration=0.14, magnitude=3.0)
+
+        burst_col = COLOR_PURPLE if isinstance(enemy, EchoStalker) else COLOR_GREEN
+        self.particles.burst(enemy.pixel_x, enemy.pixel_y, count=18, color=burst_col, speed=110.0, size=3.5)
+        self.particles.burst(enemy.pixel_x, enemy.pixel_y, count=8, color=COLOR_GOLD, speed=80.0, size=2.5)
+
+        alive_count = sum(1 for e in self.enemies if not e.is_dead)
+        if alive_count == 0 and not self.all_enemies_cleared:
+            self.all_enemies_cleared = True
+            self.trigger_feedback("★ CLAREIRA LIMPA! TODOS OS INIMIGOS DERROTADOS! ★", COLOR_GOLD, duration=2.2)
+
     def _damage_player(self):
-        """Handles player damage upon being caught in a cross explosion."""
+        """Handles player damage upon being hit by an explosion or enemy contact."""
         self.player_hp = max(0, self.player_hp - 1)
         self.invulnerable_timer = self.PLAYER_INVULN_TIME
         self.shake.trigger(duration=0.28, magnitude=6.0)
@@ -625,14 +709,19 @@ class Stage03Bomber(BaseStage):
         # 6. Particles
         self.particles.draw(surface, off_x, off_y)
 
-        # 7. Hero Player
+        # 7. Grid Enemies
+        for enemy in self.enemies:
+            if not enemy.is_dead:
+                enemy.draw(surface, off_x, off_y)
+
+        # 8. Hero Player
         if not self.is_dead:
             self._draw_player(surface, off_x, off_y)
 
-        # 8. HUD & Telemetry
+        # 9. HUD & Telemetry
         self._draw_hud(surface)
 
-        # 9. Game Over Overlay
+        # 10. Game Over Overlay
         if self.is_dead:
             self._draw_game_over(surface)
 
@@ -877,24 +966,45 @@ class Stage03Bomber(BaseStage):
             pts = [(cx - 7, cy), (cx + 7, cy), (cx, cy + 7)]
             pygame.draw.polygon(surface, h_col, pts)
 
-        # Rune & Upgrades Telemetry (Right Side Panel)
-        telemetry_x = self.GRID_OFFSET_X + self.GRID_PIXEL_WIDTH + 24
+        # Enemy Legend Panel (Left Side)
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(telemetry_x, 60, 128, 145),
+            pygame.Rect(16, 78, 134, 86),
             bg_color=(18, 25, 20),
             border_color=(45, 65, 50),
             border_width=1,
         )
-        TextRenderer.draw_text(surface, "MELHORIAS", telemetry_x + 10, 68, size=13, color=COLOR_GOLD)
-        TextRenderer.draw_text(surface, f"Raio: {self.blast_radius} blocos", telemetry_x + 10, 88, size=13, color=COLOR_ORANGE)
-        TextRenderer.draw_text(surface, f"Runas: {len(self.active_runes)}/{self.max_runes}", telemetry_x + 10, 108, size=13, color=COLOR_CYAN)
-        TextRenderer.draw_text(surface, f"Veloc.: {self.tiles_per_second:.1f}", telemetry_x + 10, 128, size=13, color=COLOR_GREEN)
+        TextRenderer.draw_text(surface, "INIMIGOS", 26, 86, size=13, color=COLOR_GOLD)
+        pygame.draw.circle(surface, PatrolBeetle.COLOR_SHELL, (30, 112), 5)
+        TextRenderer.draw_text(surface, "Besouro (Patrulha)", 40, 106, size=12, color=COLOR_LIGHT_GRAY)
+        pygame.draw.circle(surface, EchoStalker.COLOR_CLOAK_BORDER, (30, 136), 5)
+        TextRenderer.draw_text(surface, "Predador (Persegue)", 40, 130, size=12, color=COLOR_PINK)
 
-        TextRenderer.draw_text(surface, "COORDENADAS", telemetry_x + 10, 154, size=12, color=COLOR_LIGHT_GRAY)
-        TextRenderer.draw_text(surface, f"Col: {self.tile_x} | Lin: {self.tile_y}", telemetry_x + 10, 172, size=13, color=COLOR_WHITE)
+        # Rune, Enemies & Upgrades Telemetry (Right Side Panel)
+        telemetry_x = self.GRID_OFFSET_X + self.GRID_PIXEL_WIDTH + 24
+        alive_enemies = sum(1 for e in self.enemies if not e.is_dead)
+        total_enemies = len(self.enemies)
 
-        # Floating Power-Up Feedback Text
+        TextRenderer.draw_panel(
+            surface,
+            pygame.Rect(telemetry_x, 54, 128, 185),
+            bg_color=(18, 25, 20),
+            border_color=(45, 65, 50),
+            border_width=1,
+        )
+        TextRenderer.draw_text(surface, "CLAREIRA", telemetry_x + 10, 62, size=13, color=COLOR_GOLD)
+        enemy_col = COLOR_GREEN if alive_enemies == 0 else COLOR_RED
+        TextRenderer.draw_text(surface, f"Inimigos: {alive_enemies}/{total_enemies}", telemetry_x + 10, 80, size=13, color=enemy_col)
+
+        TextRenderer.draw_text(surface, "MELHORIAS", telemetry_x + 10, 106, size=13, color=COLOR_GOLD)
+        TextRenderer.draw_text(surface, f"Raio: {self.blast_radius} blocos", telemetry_x + 10, 124, size=13, color=COLOR_ORANGE)
+        TextRenderer.draw_text(surface, f"Runas: {len(self.active_runes)}/{self.max_runes}", telemetry_x + 10, 142, size=13, color=COLOR_CYAN)
+        TextRenderer.draw_text(surface, f"Veloc.: {self.tiles_per_second:.1f}", telemetry_x + 10, 160, size=13, color=COLOR_GREEN)
+
+        TextRenderer.draw_text(surface, "COORDENADAS", telemetry_x + 10, 186, size=12, color=COLOR_LIGHT_GRAY)
+        TextRenderer.draw_text(surface, f"Col: {self.tile_x} | Lin: {self.tile_y}", telemetry_x + 10, 204, size=13, color=COLOR_WHITE)
+
+        # Floating Power-Up / Clear Feedback Text
         if self.feedback_text and self.feedback_timer > 0:
             TextRenderer.draw_text(
                 surface,
@@ -919,7 +1029,7 @@ class Stage03Bomber(BaseStage):
         )
 
     def _draw_game_over(self, surface: pygame.Surface):
-        """Renders Game Over overlay when player is caught in an explosion."""
+        """Renders Game Over overlay when player is defeated."""
         overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
         overlay.fill((15, 20, 15, 185))
         surface.blit(overlay, (0, 0))
@@ -935,5 +1045,5 @@ class Stage03Bomber(BaseStage):
             border_color=COLOR_RED,
             border_width=2,
         )
-        TextRenderer.draw_text(surface, "VOCÊ FOI CONSUMIDO PELA EXPLOSÃO", INTERNAL_WIDTH // 2, box_y + 18, size=19, color=COLOR_RED, align="center")
+        TextRenderer.draw_text(surface, "VOCÊ FOI DERROTADO NA FLORESTA", INTERNAL_WIDTH // 2, box_y + 18, size=19, color=COLOR_RED, align="center")
         TextRenderer.draw_text(surface, "[R] Tentar Novamente   |   [ESC] Santuário", INTERNAL_WIDTH // 2, box_y + 50, size=15, color=COLOR_WHITE, align="center")
