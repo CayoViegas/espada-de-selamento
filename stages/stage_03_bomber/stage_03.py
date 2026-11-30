@@ -1,15 +1,15 @@
 """
 STAGE 3: Forest of Echoes (Floresta dos Ecos).
 Genre-Shifter: Bomberman Maze / GBA Forest Glade Branching Routes.
-Step 4: Branching Glade Routes & GBA Forest Transitions:
+Complete Stage Features:
 - Five interconnected forest glades styled after GBA-era forest clearings:
   - entrance: Bifurcation hub (Easy Left 2-glade route vs Hard Right 1-glade route).
   - easy_1 -> easy_2 -> altar: Longer, gentler path with patrol enemies.
-  - hard_1 -> altar: Shorter, high-threat path packed with Echo Stalkers.
-  - altar: Destination sanctuary clearing prepared for the Third Cosmic Seal.
-- Narrow dirt trails connecting glades, sealed by thorny brambles until enemies are cleared.
-- Layered GBA-style forest tree canopy background and perimeter borders.
-- Persistent upgrades and glade states across smooth fade transitions, plus a route mini-map.
+  - hard_1 -> altar: Shorter, high-threat path with Echo Stalkers & a hidden strange-tree secret path.
+  - altar: Sanctuary clearing where the player claims the Third Cosmic Seal.
+- Light Rune placement with cross-shaped explosions (+), destructible trunks/bushes, and power-ups.
+- PatrolBeetle (corridor patrol) and EchoStalker (line-of-sight & BFS hunter) enemies.
+- Persistent upgrades across glade transitions, route mini-map, and Third Cosmic Seal victory flow.
 """
 import math
 import random
@@ -153,9 +153,12 @@ class Stage03Bomber(BaseStage):
     DEFAULT_MAX_RUNES = 1
     MAX_SIMULTANEOUS_RUNES = 4
 
-    # Enemy Collision & Glade Transition Timings
+    # Enemy Collision, Altar & Glade Transition Timings
     ENEMY_CONTACT_RADIUS = 13.0
     TRANSITION_HALF_DURATION = 0.16  # 0.32s total fade out + fade in
+    ALTAR_TILE_X = 6
+    ALTAR_TILE_Y = 5
+    ALTAR_INTERACT_MANHATTAN = 1
 
     # GBA Forest Theme Palette
     COLOR_FOREST_BG = (12, 24, 15)
@@ -243,10 +246,12 @@ class Stage03Bomber(BaseStage):
         self.transition_timer = 0.0
         self.pending_exit: GladeExit | None = None
 
-        # Floating HUD Feedback
+        # Floating HUD Feedback & Third Seal Victory State
         self.feedback_text = ""
         self.feedback_color = COLOR_GOLD
         self.feedback_timer = 0.0
+        self.seal_collected = False
+        self.route_taken = "Rota Fácil (Trilha Serena → Bosque Antigo)"
 
         # Visuals, Juice & Pre-rendered GBA Canopy Backdrop
         self.particles = ParticleEmitter()
@@ -294,6 +299,8 @@ class Stage03Bomber(BaseStage):
         self.pending_exit = None
         self.feedback_text = ""
         self.feedback_timer = 0.0
+        self.seal_collected = False
+        self.route_taken = "Rota Fácil (Trilha Serena → Bosque Antigo)"
 
         self._load_glade("entrance")
         self.trigger_feedback("ESCOLHA SUA ROTA: FÁCIL (◄) OU DIFÍCIL (►)", COLOR_GOLD, duration=2.2)
@@ -390,11 +397,18 @@ class Stage03Bomber(BaseStage):
         for p in self.powerups:
             p.update(dt)
 
-        if self.is_dead:
+        if self.is_dead or self.seal_collected:
             return
 
-        # 1. Light Rune Placement Input
-        self._check_rune_placement()
+        # 0. Third Cosmic Seal Altar Interaction (when in the Altar glade)
+        if self.current_glade.is_altar:
+            self._update_altar_seal()
+            if self.seal_collected:
+                return
+
+        # 1. Light Rune Placement Input (disabled inside the peaceful Altar Sanctuary)
+        if not self.current_glade.is_altar:
+            self._check_rune_placement()
 
         # 2. Update Grid Movement, Power-Up Collection & Exit Checks
         self._update_movement(dt)
@@ -407,6 +421,44 @@ class Stage03Bomber(BaseStage):
 
         # 5. Update Grid Enemies & Player Contact Check
         self._update_enemies(dt)
+
+    def _is_near_altar(self) -> bool:
+        """Returns True if the player is directly adjacent to the Forest Altar centerpiece."""
+        return (abs(self.tile_x - self.ALTAR_TILE_X) + abs(self.tile_y - self.ALTAR_TILE_Y)) <= self.ALTAR_INTERACT_MANHATTAN
+
+    def _update_altar_seal(self):
+        """Emits ambient seal sparkles and collects the Third Cosmic Seal when interacted with."""
+        seal_px = self.GRID_OFFSET_X + self.ALTAR_TILE_X * self.TILE_SIZE + self.TILE_SIZE // 2
+        seal_py = self.GRID_OFFSET_Y + self.ALTAR_TILE_Y * self.TILE_SIZE + self.TILE_SIZE // 2 - 10
+
+        if random.random() < 0.16:
+            spark_col = COLOR_GOLD if random.random() < 0.5 else COLOR_GREEN
+            self.particles.burst(seal_px, seal_py, count=1, color=spark_col, speed=22.0, size=2.0)
+
+        if self._is_near_altar():
+            interact_pressed = (
+                pygame.K_SPACE in self.input_manager.just_pressed_keys
+                or pygame.K_z in self.input_manager.just_pressed_keys
+                or pygame.K_x in self.input_manager.just_pressed_keys
+                or pygame.K_e in self.input_manager.just_pressed_keys
+                or pygame.K_RETURN in self.input_manager.just_pressed_keys
+                or self.input_manager.just_pressed("ATTACK")
+                or self.input_manager.just_pressed("INTERACT")
+                or self.input_manager.just_pressed("PARRY")
+            )
+            if interact_pressed:
+                self._collect_third_seal(seal_px, seal_py)
+
+    def _collect_third_seal(self, seal_px: float, seal_py: float):
+        """Awards the Third Cosmic Seal, updates global GameState, and triggers victory celebration."""
+        self.seal_collected = True
+        self.game_state.seals_collected = max(self.game_state.seals_collected, 3)
+        self.game_state.flags["stage_03_cleared"] = True
+
+        self.shake.trigger(duration=0.38, magnitude=5.5)
+        self.particles.burst(seal_px, seal_py, count=36, color=COLOR_GOLD, speed=165.0, size=4.0)
+        self.particles.burst(seal_px, seal_py, count=24, color=COLOR_GREEN, speed=130.0, size=3.5)
+        self.particles.burst(seal_px, seal_py, count=16, color=COLOR_CYAN, speed=110.0, size=3.0)
 
     def _update_transition(self, dt: float):
         """Smoothly fades out, swaps the glade (or warps to Lobby secret) at midpoint, and fades in."""
@@ -425,6 +477,13 @@ class Stage03Bomber(BaseStage):
                         if self.scene_manager is not None:
                             self.scene_manager.switch_to("lobby")
                         return
+
+                    # Record which route brought the player to the Final Altar
+                    if ex.target_glade_id == "altar":
+                        if self.current_glade_id == "hard_1":
+                            self.route_taken = "Rota Difícil (Covil dos Ecos)"
+                        else:
+                            self.route_taken = "Rota Fácil (Trilha Serena → Bosque Antigo)"
 
                     self._load_glade(ex.target_glade_id, (ex.target_spawn_x, ex.target_spawn_y))
                 self.transition_phase = 2
@@ -862,11 +921,17 @@ class Stage03Bomber(BaseStage):
         if not self.is_dead:
             self._draw_player(surface, off_x, off_y)
 
+        # 10.5. Floating Third Cosmic Seal (Altar Sanctuary Glade)
+        if self.current_glade.is_altar and not self.seal_collected:
+            self._draw_cosmic_seal(surface, off_x, off_y)
+
         # 11. HUD, Route Mini-Map & Telemetry
         self._draw_hud(surface)
 
-        # 12. Game Over Overlay
-        if self.is_dead:
+        # 12. Victory & Game Over Overlays
+        if self.seal_collected:
+            self._draw_victory_screen(surface)
+        elif self.is_dead:
             self._draw_game_over(surface)
 
         # 13. Smooth Forest Fade Transition Overlay
@@ -1372,6 +1437,95 @@ class Stage03Bomber(BaseStage):
             INTERNAL_HEIGHT - 17,
             size=13,
             color=COLOR_LIGHT_GRAY,
+            align="center",
+        )
+
+    def _draw_cosmic_seal(self, surface: pygame.Surface, off_x: int, off_y: int):
+        """Renders the floating Third Cosmic Seal hovering above the Forest Altar centerpiece."""
+        bob = math.sin(self.anim_timer * 3.5) * 4.0
+        cx = self.GRID_OFFSET_X + self.ALTAR_TILE_X * self.TILE_SIZE + self.TILE_SIZE // 2 + off_x
+        cy = int(self.GRID_OFFSET_Y + self.ALTAR_TILE_Y * self.TILE_SIZE + self.TILE_SIZE // 2 - 14 + bob + off_y)
+
+        # Radiant Emerald-Gold Halo
+        halo_surf = pygame.Surface((48, 48), pygame.SRCALPHA)
+        halo_alpha = int(85 + math.sin(self.anim_timer * 5.0) * 35)
+        pygame.draw.circle(halo_surf, (80, 230, 140, halo_alpha), (24, 24), 20)
+        pygame.draw.circle(halo_surf, (255, 220, 80, halo_alpha), (24, 24), 14)
+        surface.blit(halo_surf, (cx - 24, cy - 24))
+
+        # Orbiting Light Motes
+        for i in range(3):
+            angle = self.anim_timer * 2.8 + i * (2.0 * math.pi / 3.0)
+            mx = cx + int(math.cos(angle) * 15)
+            my = cy + int(math.sin(angle) * 8)
+            pygame.draw.circle(surface, COLOR_GOLD, (mx, my), 2)
+
+        # Third Cosmic Seal Emblem (Gold Ring + Emerald Core + Cyan Diamond)
+        pygame.draw.circle(surface, COLOR_GOLD, (cx, cy), 11, width=2)
+        pygame.draw.circle(surface, COLOR_GREEN, (cx, cy), 8)
+        diamond_pts = [(cx, cy - 5), (cx + 5, cy), (cx, cy + 5), (cx - 5, cy)]
+        pygame.draw.polygon(surface, COLOR_CYAN, diamond_pts)
+        pygame.draw.circle(surface, COLOR_WHITE, (cx, cy), 2)
+
+        # Interactive Prompt
+        if self._is_near_altar():
+            prompt = "★ [ESPAÇO / Z / X] COLETAR 3º SELO CÓSMICO ★"
+            TextRenderer.draw_text(surface, prompt, cx, cy - 30, size=14, color=COLOR_GOLD, align="center")
+        else:
+            TextRenderer.draw_text(surface, "TERCEIRO SELO CÓSMICO", cx, cy - 26, size=13, color=COLOR_GREEN, align="center")
+
+    def _draw_victory_screen(self, surface: pygame.Surface):
+        """Renders celebratory Victory panel upon claiming the Third Cosmic Seal."""
+        overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((10, 22, 14, 175))
+        surface.blit(overlay, (0, 0))
+
+        box_w = 450
+        box_h = 118
+        box_x = (INTERNAL_WIDTH - box_w) // 2
+        box_y = (INTERNAL_HEIGHT - box_h) // 2
+        TextRenderer.draw_panel(
+            surface,
+            pygame.Rect(box_x, box_y, box_w, box_h),
+            bg_color=(16, 30, 22),
+            border_color=COLOR_GOLD,
+            border_width=2,
+        )
+        TextRenderer.draw_text(
+            surface,
+            "★ TERCEIRO SELO CÓSMICO RESGATADO! ★",
+            INTERNAL_WIDTH // 2,
+            box_y + 16,
+            size=19,
+            color=COLOR_GOLD,
+            align="center",
+        )
+        TextRenderer.draw_text(
+            surface,
+            "A Floresta dos Ecos foi purificada pela Luz.",
+            INTERNAL_WIDTH // 2,
+            box_y + 42,
+            size=15,
+            color=COLOR_WHITE,
+            align="center",
+        )
+        route_col = COLOR_PINK if "Difícil" in self.route_taken else COLOR_GREEN
+        TextRenderer.draw_text(
+            surface,
+            f"Caminho: {self.route_taken}",
+            INTERNAL_WIDTH // 2,
+            box_y + 64,
+            size=14,
+            color=route_col,
+            align="center",
+        )
+        TextRenderer.draw_text(
+            surface,
+            "[ESC] Voltar ao Santuário   |   [R] Jogar Novamente",
+            INTERNAL_WIDTH // 2,
+            box_y + 90,
+            size=14,
+            color=COLOR_CYAN,
             align="center",
         )
 
