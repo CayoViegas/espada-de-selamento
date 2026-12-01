@@ -71,7 +71,7 @@ class CitadelPlayer:
     CUT_1_DURATION = 0.15
     CUT_2_DURATION = 0.16
     CUT_3_DURATION = 0.24
-    AIR_SLASH_DURATION = 0.16
+    AIR_SLASH_DURATION = 0.22
 
     COMBO_WINDOW_DURATION = 0.28
     COMBO_FINISHER_RECOVERY = 0.14
@@ -85,7 +85,8 @@ class CitadelPlayer:
     CUT_1_SIZE = (34, 22)
     CUT_2_SIZE = (38, 28)
     CUT_3_SIZE = (48, 34)
-    AIR_SLASH_SIZE = (38, 34)
+    AIR_SLASH_RADIUS = 22          # Circular spin hitbox (44x44) centered around the 16x26 hero
+    AIR_SLASH_SPIN_ROTATIONS = 2.0
 
     # Palette
     COLOR_TUNIC = COLOR_BLUE
@@ -461,6 +462,14 @@ class CitadelPlayer:
                 self.attack_queued = True
 
         if self.is_attacking:
+            # Cancel rolling aerial spin cleanly upon touching the ground
+            if self.combo_step == self.COMBO_AIR_SLASH and self.is_grounded:
+                self.combo_step = self.COMBO_NONE
+                self.sword_hitbox = None
+                self.attack_timer = 0.0
+                self.attack_queued = False
+                return
+
             self.attack_timer -= dt
             self._refresh_sword_hitbox()
 
@@ -519,15 +528,26 @@ class CitadelPlayer:
                     self.vx = self.facing * 35.0
 
         self._refresh_sword_hitbox()
-        slash_x = self.x + self.facing * 22
-        slash_y = self.y - self.HEIGHT * 0.55
-        spark_count = 12 if self.combo_step == self.COMBO_CUT_3 else 6
-        particles.burst(slash_x, slash_y, count=spark_count, color=spark_col, speed=110.0, size=2.5)
+        if self.combo_step == self.COMBO_AIR_SLASH:
+            particles.burst(self.x, self.y - self.HEIGHT * 0.5, count=10, color=spark_col, speed=115.0, size=2.5)
+        else:
+            slash_x = self.x + self.facing * 22
+            slash_y = self.y - self.HEIGHT * 0.55
+            spark_count = 12 if self.combo_step == self.COMBO_CUT_3 else 6
+            particles.burst(slash_x, slash_y, count=spark_count, color=spark_col, speed=110.0, size=2.5)
 
     def _refresh_sword_hitbox(self):
         """Updates the active sword hitbox aligned with the player's current position and facing."""
         if not self.is_attacking:
             self.sword_hitbox = None
+            return
+
+        if self.combo_step == self.COMBO_AIR_SLASH:
+            # 360-degree circular spin hitbox centered around the hero (Sonic / Rolling Slash)
+            center_x = self.x
+            center_y = self.y - self.HEIGHT * 0.5
+            r = self.AIR_SLASH_RADIUS
+            self.sword_hitbox = pygame.Rect(int(center_x - r), int(center_y - r), r * 2, r * 2)
             return
 
         if self.combo_step == self.COMBO_CUT_1:
@@ -536,12 +556,9 @@ class CitadelPlayer:
         elif self.combo_step == self.COMBO_CUT_2:
             w, h = self.CUT_2_SIZE
             top_offset = -30
-        elif self.combo_step == self.COMBO_CUT_3:
+        else:  # COMBO_CUT_3
             w, h = self.CUT_3_SIZE
             top_offset = -32
-        else:  # AIR SLASH
-            w, h = self.AIR_SLASH_SIZE
-            top_offset = -31
 
         if self.facing > 0:
             hb_x = int(self.x + 2)
@@ -581,34 +598,41 @@ class CitadelPlayer:
         px = int(self.x - cam_x)
         py = int(self.y - cam_y)
 
-        # 2. Flowing Crimson Scarf / Cape
-        wave = math.sin(self.anim_time * 14.0) * 3.0 if (abs(self.vx) > 10 or not self.is_grounded) else math.sin(self.anim_time * 4.0) * 1.5
-        cape_len = 16 if (self.is_dashing or self.is_dash_jumping) else 10
-        cape_pts = [
-            (px - self.facing * 4, py - self.HEIGHT + 9),
-            (px - self.facing * (4 + cape_len), py - self.HEIGHT + 13 + int(wave)),
-            (px - self.facing * (2 + cape_len // 2), py - self.HEIGHT + 19 + int(wave * 0.5)),
-            (px - self.facing * 2, py - self.HEIGHT + 15),
-        ]
-        pygame.draw.polygon(surface, self.COLOR_CAPE, cape_pts)
+        # 2-4. Hero Body (curls into a spinning orb during Sonic-style Air Slash!)
+        if self.combo_step == self.COMBO_AIR_SLASH:
+            spin_cy = py - self.HEIGHT // 2
+            pygame.draw.circle(surface, self.COLOR_TUNIC, (px, spin_cy), 10)
+            pygame.draw.circle(surface, self.COLOR_CAPE, (px, spin_cy), 7, width=2)
+            pygame.draw.circle(surface, COLOR_WHITE, (px, spin_cy), 10, width=1)
+        else:
+            # 2. Flowing Crimson Scarf / Cape
+            wave = math.sin(self.anim_time * 14.0) * 3.0 if (abs(self.vx) > 10 or not self.is_grounded) else math.sin(self.anim_time * 4.0) * 1.5
+            cape_len = 16 if (self.is_dashing or self.is_dash_jumping) else 10
+            cape_pts = [
+                (px - self.facing * 4, py - self.HEIGHT + 9),
+                (px - self.facing * (4 + cape_len), py - self.HEIGHT + 13 + int(wave)),
+                (px - self.facing * (2 + cape_len // 2), py - self.HEIGHT + 19 + int(wave * 0.5)),
+                (px - self.facing * 2, py - self.HEIGHT + 15),
+            ]
+            pygame.draw.polygon(surface, self.COLOR_CAPE, cape_pts)
 
-        # 3. Hero Body (slight lean forward while dashing)
-        lean_h = self.HEIGHT - 3 if self.is_dashing else self.HEIGHT
-        body_rect = pygame.Rect(px - self.WIDTH // 2, py - lean_h + 7, self.WIDTH, lean_h - 7)
-        pygame.draw.rect(surface, self.COLOR_TUNIC, body_rect, border_radius=3)
-        pygame.draw.rect(surface, COLOR_WHITE, body_rect, width=1, border_radius=3)
+            # 3. Hero Body (slight lean forward while dashing)
+            lean_h = self.HEIGHT - 3 if self.is_dashing else self.HEIGHT
+            body_rect = pygame.Rect(px - self.WIDTH // 2, py - lean_h + 7, self.WIDTH, lean_h - 7)
+            pygame.draw.rect(surface, self.COLOR_TUNIC, body_rect, border_radius=3)
+            pygame.draw.rect(surface, COLOR_WHITE, body_rect, width=1, border_radius=3)
 
-        # Belt accent
-        pygame.draw.line(surface, COLOR_GOLD, (body_rect.left + 2, py - 8), (body_rect.right - 2, py - 8), 2)
+            # Belt accent
+            pygame.draw.line(surface, COLOR_GOLD, (body_rect.left + 2, py - 8), (body_rect.right - 2, py - 8), 2)
 
-        # 4. Head & Eyes
-        head_y = py - lean_h + 5
-        pygame.draw.circle(surface, self.COLOR_SKIN, (px, head_y), 6)
-        # Helmet / Hair crest
-        pygame.draw.arc(surface, COLOR_BLUE, (px - 7, head_y - 7, 14, 12), 0.1, math.pi - 0.1, 3)
-        eye_x = px + self.facing * 3
-        pygame.draw.circle(surface, COLOR_WHITE, (eye_x, head_y), 2)
-        pygame.draw.circle(surface, COLOR_BLACK, (eye_x + self.facing, head_y), 1)
+            # 4. Head & Eyes
+            head_y = py - lean_h + 5
+            pygame.draw.circle(surface, self.COLOR_SKIN, (px, head_y), 6)
+            # Helmet / Hair crest
+            pygame.draw.arc(surface, COLOR_BLUE, (px - 7, head_y - 7, 14, 12), 0.1, math.pi - 0.1, 3)
+            eye_x = px + self.facing * 3
+            pygame.draw.circle(surface, COLOR_WHITE, (eye_x, head_y), 2)
+            pygame.draw.circle(surface, COLOR_BLACK, (eye_x + self.facing, head_y), 1)
 
         # 5. Sword Slash Arc Visuals (distinct per combo step!)
         if self.is_attacking and self.sword_hitbox:
@@ -655,13 +679,23 @@ class CitadelPlayer:
                 pygame.draw.arc(arc_surf, core_col, (0, 0, int(hb.width * 1.48), hb.height), math.pi - 1.25, math.pi + 1.25, 5)
                 pygame.draw.arc(arc_surf, (*COLOR_WHITE, alpha), (3, 3, int(hb.width * 1.42), hb.height - 6), math.pi - 1.0, math.pi + 1.0, 2)
 
-        else:  # COMBO_AIR_SLASH
-            col = (*COLOR_CYAN, alpha)
-            if self.facing > 0:
-                pygame.draw.arc(arc_surf, col, (-hb.width // 2, 0, int(hb.width * 1.45), hb.height), -1.4, 1.4, 5)
-                pygame.draw.arc(arc_surf, (*COLOR_WHITE, alpha), (-hb.width // 2 + 2, 2, int(hb.width * 1.4), hb.height - 4), -1.1, 1.1, 2)
-            else:
-                pygame.draw.arc(arc_surf, col, (0, 0, int(hb.width * 1.45), hb.height), math.pi - 1.4, math.pi + 1.4, 5)
-                pygame.draw.arc(arc_surf, (*COLOR_WHITE, alpha), (2, 2, int(hb.width * 1.4), hb.height - 4), math.pi - 1.1, math.pi + 1.1, 2)
+        else:  # COMBO_AIR_SLASH (360-degree Sonic-style circular rolling slash)
+            r = self.AIR_SLASH_RADIUS
+            center = (r, r)
+
+            # Soft outer energy halo showing the full circular hitbox
+            pygame.draw.circle(arc_surf, (*COLOR_CYAN, alpha // 3), center, r)
+            pygame.draw.circle(arc_surf, (*COLOR_CYAN, alpha), center, r, width=2)
+
+            # Two opposing spinning crescent slash blades orbiting at high speed
+            base_angle = -progress * 2.0 * math.pi * self.AIR_SLASH_SPIN_ROTATIONS * self.facing
+            ring_rect = pygame.Rect(1, 1, r * 2 - 2, r * 2 - 2)
+            inner_rect = pygame.Rect(5, 5, r * 2 - 10, r * 2 - 10)
+
+            for offset in (0.0, math.pi):
+                start = base_angle + offset
+                end = start + 1.85
+                pygame.draw.arc(arc_surf, (*self.COLOR_CUT_2, alpha), ring_rect, start, end, 4)
+                pygame.draw.arc(arc_surf, (*COLOR_WHITE, alpha), inner_rect, start + 0.25, end - 0.15, 2)
 
         surface.blit(arc_surf, hb.topleft)
