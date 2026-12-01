@@ -125,7 +125,7 @@ class LobbyStage(BaseStage):
             Pedestal("stage_02", "Stage 2: Ruínas Sagradas", "Timing Hero / Reflex RPG", 100, 95, COLOR_GOLD, True),
             Pedestal("secret_02", "Secret 2: O Hipercubo Fraturado", "Plataforma + Grid 2x3 Shifter", 480, 160, COLOR_PURPLE, True),
             Pedestal("stage_03", "Stage 3: Floresta dos Ecos", "Bomberman Maze", 210, 95, COLOR_GOLD, True),
-            Pedestal("stage_04", "Stage 4: Cidadela dos Esquecidos", "Castlevania Platformer", 320, 95, COLOR_GOLD, False),
+            Pedestal("stage_04", "Stage 4: Cidadela dos Esquecidos", "Castlevania / Mega Man Action", 320, 95, COLOR_GOLD, True),
             Pedestal("stage_05", "Stage 5: Colina da Floresta", "Pong Boss Battle", 430, 95, COLOR_GOLD, False),
             Pedestal("stage_06", "Stage 6: Pináculo da Torre", "Tower Defense", 540, 95, COLOR_GOLD, False),
             Pedestal("stage_07", "Stage 7: Caverna do Vazio", "Fear & Hunger Turn-Based", 180, 260, COLOR_RED, False),
@@ -152,6 +152,8 @@ class LobbyStage(BaseStage):
                 self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_GOLD, speed=65.0, size=2.5)
             else:
                 self.player_x, self.player_y = 210.0, 135.0
+        elif previous_stage_id == "stage_04":
+            self.player_x, self.player_y = 320.0, 135.0
         elif previous_stage_id == "secret_02":
             self.player_x, self.player_y = 480.0, 200.0
 
