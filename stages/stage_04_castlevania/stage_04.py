@@ -1,12 +1,11 @@
 """
 STAGE 4: Citadel of the Forgotten (Cidadela dos Esquecidos).
 Genre-Shifter: Mega Man X/Zero Mobility + Castlevania Gothic Action Platformer.
-Step 2: Sprawling Labyrinth Citadel, 2D Camera, Checkpoints & Mini-Map:
-- Large multi-route 112x36 tile Gothic Citadel (2688x864 px) with upper rooftops & lower catacombs.
-- Smooth 2D camera tracking (X & Y) with directional look-ahead and Boss Chamber frame preview.
-- Three Sealing Brazier Checkpoints restoring HP and saving respawn points across the labyrinth.
-- Spike hazards, 6-segment vitality bar, invulnerability frames, and checkpoint respawn loop.
-- Castlevania-style architectural mini-map and diegetic zone transition banners.
+Step 3: Classic Enemies, Projectiles, Breakable Candles & Healing Drops:
+- Large multi-route 112x36 tile Gothic Citadel (2688x864 px) with 2D camera & 3 checkpoints.
+- SkeletonKnight (ledge-turning patrol guard), MedusaWisp (sine-wave flyer), and BoneTurret (fireball pillar).
+- Sword slashes cleave enemies, smash breakable Castlevania candles for HeartPickups, and slice projectiles.
+- Spike hazards, 6-segment vitality bar, Castlevania architectural mini-map, and checkpoint respawn.
 """
 from dataclasses import dataclass
 import math
@@ -46,6 +45,15 @@ from stages.stage_04_castlevania.citadel_map import (
     Checkpoint,
     CitadelLevelData,
     build_citadel_level,
+)
+from stages.stage_04_castlevania.enemies import (
+    BaseCitadelEnemy,
+    SkeletonKnight,
+    MedusaWisp,
+    BoneTurret,
+    CitadelProjectile,
+    GothicCandle,
+    HeartPickup,
 )
 
 
@@ -192,6 +200,10 @@ class Stage04Castlevania(BaseStage):
 
         # Entities & Juice
         self.dummies: list[TrainingDummy] = []
+        self.enemies: list[BaseCitadelEnemy] = []
+        self.candles: list[GothicCandle] = []
+        self.projectiles: list[CitadelProjectile] = []
+        self.hearts: list[HeartPickup] = []
         self.popups: list[FloatingPopup] = []
         self.shake = ScreenShake()
         self.particles = ParticleEmitter()
@@ -202,6 +214,21 @@ class Stage04Castlevania(BaseStage):
         self.minimap_base: pygame.Surface = self._build_minimap_surface()
 
         self._reset_full_stage()
+
+    def _spawn_world_entities(self):
+        """Populates all Citadel enemies, breakable candles, and clears transient drops/fireballs."""
+        self.dummies = [TrainingDummy(dx, dy) for dx, dy in self.level.dummy_spawns]
+        self.enemies = []
+        for kx, ky in self.level.knight_spawns:
+            self.enemies.append(SkeletonKnight(kx, ky))
+        for wx, wy, wmin, wmax in self.level.wisp_spawns:
+            self.enemies.append(MedusaWisp(wx, wy, wmin, wmax))
+        for tx, ty in self.level.turret_spawns:
+            self.enemies.append(BoneTurret(tx, ty))
+
+        self.candles = [GothicCandle(cx, cy) for cx, cy in self.level.candle_spawns]
+        self.projectiles.clear()
+        self.hearts.clear()
 
     def _build_minimap_surface(self) -> pygame.Surface:
         """Pre-renders a 1px-per-tile architectural silhouette of the entire 112x36 Citadel."""
@@ -233,12 +260,11 @@ class Stage04Castlevania(BaseStage):
         self.minimap_base = self._build_minimap_surface()
         self.respawn_pos = self.level.spawn_pos
         self.active_checkpoint_name = "ENTRADA"
-        self.dummies = [TrainingDummy(dx, dy) for dx, dy in self.level.dummy_spawns]
         self._respawn_at_checkpoint(announce=False)
         self.trigger_banner("CIDADELA DOS ESQUECIDOS — PÁTIO DA ENTRADA", COLOR_GOLD, duration=2.2)
 
     def _respawn_at_checkpoint(self, announce: bool = True):
-        """Respawns the hero at the latest activated Checkpoint with full HP."""
+        """Respawns the hero at the latest activated Checkpoint with full HP and fresh enemies/candles."""
         self.player.reset(*self.respawn_pos)
         self.player_hp = self.PLAYER_MAX_HP
         self.invulnerable_timer = 0.0
@@ -246,6 +272,7 @@ class Stage04Castlevania(BaseStage):
         self.in_boss_chamber = False
         self.hitstop = 0
         self.popups.clear()
+        self._spawn_world_entities()
 
         # Snap camera cleanly onto respawn point
         self.camera_x = self._clamp_cam_x(self.player.x - INTERNAL_WIDTH * 0.45)
@@ -403,29 +430,136 @@ class Stage04Castlevania(BaseStage):
                 break
 
     def _update_combat_targets(self, dt: float):
-        """Checks active sword hitboxes against dummies and applies hitstop & popups."""
+        """Updates enemies, candles, projectiles, hearts, and resolves sword & contact collisions."""
+        player_rect = self.player.get_rect()
+        sword_hb = self.player.sword_hitbox if self.player.is_attacking else None
+        is_finisher = (self.player.combo_step == CitadelPlayer.COMBO_CUT_3)
+
+        # 1. Training Dummies (Boss Chamber placeholder)
         for dummy in self.dummies:
             dummy.update(dt)
-
-            if self.player.is_attacking and self.player.sword_hitbox:
+            if sword_hb is not None:
                 dummy_id = id(dummy)
-                if dummy_id not in self.player.hit_targets_this_swing:
-                    if self.player.sword_hitbox.colliderect(dummy.get_rect()):
-                        self.player.hit_targets_this_swing.add(dummy_id)
-                        damage = self.player.current_attack_damage
-                        is_finisher = (self.player.combo_step == CitadelPlayer.COMBO_CUT_3)
+                if dummy_id not in self.player.hit_targets_this_swing and sword_hb.colliderect(dummy.get_rect()):
+                    self.player.hit_targets_this_swing.add(dummy_id)
+                    damage = self.player.current_attack_damage
+                    dummy.on_hit(damage, self.player.facing, is_finisher)
+                    self.hitstop = self.HITSTOP_FINISHER if is_finisher else self.HITSTOP_NORMAL
+                    self.shake.trigger(duration=0.16 if is_finisher else 0.08, magnitude=4.5 if is_finisher else 2.2)
+                    hit_col = COLOR_GOLD if is_finisher else COLOR_CYAN
+                    self.particles.burst(dummy.x, dummy.ground_y - 20, count=18 if is_finisher else 9, color=hit_col, speed=150.0, size=3.0)
+                    pop_text = f"-{damage} FINALIZADOR!" if is_finisher else f"-{damage}"
+                    self.popups.append(FloatingPopup(dummy.x, dummy.ground_y - 38, pop_text, hit_col, 0.65, 0.65))
 
-                        dummy.on_hit(damage, self.player.facing, is_finisher)
-                        self.hitstop = self.HITSTOP_FINISHER if is_finisher else self.HITSTOP_NORMAL
-                        self.shake.trigger(duration=0.16 if is_finisher else 0.08, magnitude=4.5 if is_finisher else 2.2)
+        # 2. Breakable Castlevania Gothic Candles -> Drop HeartPickups
+        for candle in self.candles:
+            if candle.is_broken:
+                continue
+            candle.update(dt)
+            if sword_hb is not None and sword_hb.colliderect(candle.get_rect()):
+                candle.is_broken = True
+                self.particles.burst(candle.x, candle.y - 16, count=12, color=COLOR_ORANGE, speed=95.0, size=2.5)
+                self.particles.burst(candle.x, candle.y - 16, count=8, color=COLOR_GOLD, speed=75.0, size=2.0)
+                self.hearts.append(HeartPickup(candle.x, candle.y - 10))
 
-                        hit_col = COLOR_GOLD if is_finisher else COLOR_CYAN
-                        self.particles.burst(dummy.x, dummy.ground_y - 20, count=18 if is_finisher else 9, color=hit_col, speed=150.0, size=3.0)
+        # 3. Citadel Enemies (SkeletonKnight, MedusaWisp, BoneTurret)
+        for enemy in self.enemies:
+            if enemy.is_dead:
+                continue
 
-                        pop_text = f"-{damage} FINALIZADOR!" if is_finisher else f"-{damage}"
-                        self.popups.append(
-                            FloatingPopup(dummy.x, dummy.ground_y - 38, pop_text, hit_col, 0.65, 0.65)
-                        )
+            enemy.update(
+                dt,
+                self.player.x,
+                self.player.y,
+                self.level.solids,
+                self.level.one_way_platforms,
+                self.level.spikes,
+                self.projectiles,
+                self.particles,
+            )
+
+            enemy_rect = enemy.get_rect()
+
+            # Check Player Sword Strike on Enemy
+            if sword_hb is not None:
+                enemy_id = id(enemy)
+                if enemy_id not in self.player.hit_targets_this_swing and sword_hb.colliderect(enemy_rect):
+                    self.player.hit_targets_this_swing.add(enemy_id)
+                    damage = self.player.current_attack_damage
+                    hit_dir = 1 if enemy.x >= self.player.x else -1
+                    is_lethal = enemy.take_damage(damage, hit_dir, is_finisher)
+
+                    self.hitstop = self.HITSTOP_FINISHER if (is_finisher or is_lethal) else self.HITSTOP_NORMAL
+                    self.shake.trigger(
+                        duration=0.16 if (is_finisher or is_lethal) else 0.08,
+                        magnitude=4.2 if (is_finisher or is_lethal) else 2.2,
+                    )
+                    hit_col = COLOR_GOLD if is_finisher else COLOR_CYAN
+                    self.particles.burst(
+                        enemy_rect.centerx,
+                        enemy_rect.centery,
+                        count=20 if is_lethal else (14 if is_finisher else 8),
+                        color=COLOR_ORANGE if is_lethal else hit_col,
+                        speed=155.0 if is_lethal else 120.0,
+                        size=3.0,
+                    )
+                    pop_text = f"-{damage}!" if is_finisher else f"-{damage}"
+                    self.popups.append(FloatingPopup(enemy_rect.centerx, enemy_rect.top - 8, pop_text, hit_col, 0.60, 0.60))
+
+                    if is_lethal:
+                        # 30% chance to drop a healing HeartPickup
+                        if random.random() < BaseCitadelEnemy.HEART_DROP_CHANCE:
+                            self.hearts.append(HeartPickup(float(enemy_rect.centerx), float(enemy_rect.centery)))
+                        continue
+
+            # Check Enemy Contact Damage on Player
+            if self.invulnerable_timer <= 0 and player_rect.colliderect(enemy_rect):
+                self._damage_player(1)
+                if not self.is_dead:
+                    self.player.vy = -190.0
+                    self.player.is_grounded = False
+                    self.player.is_dashing = False
+
+        # 4. Enemy Projectiles (Can be sliced away with the sword!)
+        active_projectiles: list[CitadelProjectile] = []
+        for proj in self.projectiles:
+            if not proj.update(dt, self.level.solids):
+                continue
+
+            proj_rect = proj.get_rect()
+            if sword_hb is not None and sword_hb.colliderect(proj_rect):
+                # Cleaved projectile out of mid-air!
+                proj.is_destroyed = True
+                self.particles.burst(proj.x, proj.y, count=10, color=COLOR_CYAN, speed=110.0, size=2.5)
+                self.popups.append(FloatingPopup(proj.x, proj.y - 12, "CORTADO!", COLOR_CYAN, 0.45, 0.45))
+                continue
+
+            if self.invulnerable_timer <= 0 and player_rect.colliderect(proj_rect):
+                proj.is_destroyed = True
+                self._damage_player(1)
+                continue
+
+            active_projectiles.append(proj)
+        self.projectiles = active_projectiles
+
+        # 5. Collectible Healing HeartPickups
+        active_hearts: list[HeartPickup] = []
+        for heart in self.hearts:
+            if not heart.update(dt, self.level.solids, self.level.one_way_platforms):
+                continue
+
+            if player_rect.colliderect(heart.get_rect()):
+                heart.is_collected = True
+                if self.player_hp < self.PLAYER_MAX_HP:
+                    self.player_hp = min(self.PLAYER_MAX_HP, self.player_hp + 1)
+                    self.popups.append(FloatingPopup(heart.x, heart.y - 16, "+1 HP", COLOR_GREEN, 0.70, 0.70))
+                else:
+                    self.popups.append(FloatingPopup(heart.x, heart.y - 16, "HP CHEIO", COLOR_PINK, 0.55, 0.55))
+                self.particles.burst(heart.x, heart.y - 8, count=10, color=COLOR_PINK, speed=75.0, size=2.5)
+                continue
+
+            active_hearts.append(heart)
+        self.hearts = active_hearts
 
     def _update_camera(self, dt: float):
         """Smoothly tracks the player in 2D or locks cleanly onto the Boss Chamber frame."""
@@ -450,29 +584,41 @@ class Stage04Castlevania(BaseStage):
         # 2. Visible Tile Grid (Solids, One-Way Platforms, Spikes & Boss Gate)
         self._draw_visible_tiles(surface, cam_x, cam_y)
 
-        # 3. Sealing Brazier Checkpoints
+        # 3. Sealing Brazier Checkpoints & Breakable Gothic Candles
         self._draw_checkpoints(surface, cam_x, cam_y)
+        for candle in self.candles:
+            candle.draw(surface, cam_x, cam_y)
 
-        # 4. Training Dummies
+        # 4. Collectible Heart Pickups
+        for heart in self.hearts:
+            heart.draw(surface, cam_x, cam_y)
+
+        # 5. Citadel Enemies & Training Dummies
+        for enemy in self.enemies:
+            enemy.draw(surface, cam_x, cam_y)
         for dummy in self.dummies:
             dummy.draw(surface, cam_x, cam_y)
 
-        # 5. Hero Player (blinks during invulnerability)
+        # 6. Hero Player (blinks during invulnerability)
         if not self.is_dead:
             if self.invulnerable_timer <= 0 or int(pygame.time.get_ticks() / 65) % 2 == 0:
                 self.player.draw(surface, cam_x, cam_y)
 
-        # 6. World Particles
+        # 7. Enemy Fireball Projectiles
+        for proj in self.projectiles:
+            proj.draw(surface, cam_x, cam_y)
+
+        # 8. World Particles
         self.particles.draw(surface, -cam_x, -cam_y)
 
-        # 7. Floating Combat Popups
+        # 9. Floating Combat Popups
         for pop in self.popups:
             TextRenderer.draw_text(surface, pop.text, int(pop.x - cam_x), int(pop.y - cam_y), size=14, color=pop.color, align="center")
 
-        # 8. HUD: Vitality, Mobility, Combo Gauge, Architectural Mini-Map & Banners
+        # 10. HUD: Vitality, Mobility, Combo Gauge, Architectural Mini-Map & Banners
         self._draw_hud(surface)
 
-        # 9. Game Over Overlay
+        # 11. Game Over Overlay
         if self.is_dead:
             self._draw_game_over(surface)
 

@@ -75,6 +75,10 @@ class CitadelLevelData:
     boss_gate_rect: pygame.Rect
     boss_camera_origin: tuple[float, float]
     dummy_spawns: list[tuple[float, float]]
+    knight_spawns: list[tuple[float, float]]
+    wisp_spawns: list[tuple[float, float, float, float]]
+    turret_spawns: list[tuple[float, float]]
+    candle_spawns: list[tuple[float, float]]
 
 
 def _set_rect(grid: list[list[int]], c1: int, r1: int, c2: int, r2: int, tile_type: int):
@@ -292,11 +296,51 @@ def build_citadel_level() -> CitadelLevelData:
     boss_gate_rect = pygame.Rect(85 * TILE_SIZE, 21 * TILE_SIZE, TILE_SIZE, 5 * TILE_SIZE)
     boss_camera_origin = (float(85 * TILE_SIZE), float(18 * TILE_SIZE))
 
-    # Training dummies in courtyard & boss chamber preview (replaced by enemies/boss in Steps 3 & 4)
+    # Placeholder training dummy inside the Boss Chamber (replaced by Boss in Step 4)
     dummy_spawns = [
-        (10 * TILE_SIZE + 12.0, float(34 * TILE_SIZE)),
-        (54 * TILE_SIZE + 12.0, float(12 * TILE_SIZE)),
         (98 * TILE_SIZE + 12.0, float(32 * TILE_SIZE)),
+    ]
+
+    # Ground Patrol Guards (SkeletonKnights) across Courtyard, Rooftops, Mid Hall, and Catacombs
+    knight_spawns = [
+        (19 * TILE_SIZE + 12.0, float(34 * TILE_SIZE)),  # Courtyard right
+        (43 * TILE_SIZE + 12.0, float(14 * TILE_SIZE)),  # Rooftop A right
+        (54 * TILE_SIZE + 12.0, float(12 * TILE_SIZE)),  # Rooftop B
+        (66 * TILE_SIZE + 12.0, float(13 * TILE_SIZE)),  # Rooftop C left
+        (40 * TILE_SIZE + 12.0, float(25 * TILE_SIZE)),  # Mid Hall west
+        (59 * TILE_SIZE + 12.0, float(25 * TILE_SIZE)),  # Mid Hall east
+        (40 * TILE_SIZE + 12.0, float(34 * TILE_SIZE)),  # Catacombs west
+        (69 * TILE_SIZE + 12.0, float(34 * TILE_SIZE)),  # Catacombs east
+    ]
+
+    # Sine-Wave Flying Specters (MedusaWisps): (x, base_y, min_x, max_x)
+    wisp_spawns = [
+        (31 * TILE_SIZE, 19.5 * TILE_SIZE, 27 * TILE_SIZE, 33.5 * TILE_SIZE),   # Bell Tower shaft
+        (62 * TILE_SIZE, 9.0 * TILE_SIZE, 57 * TILE_SIZE, 67 * TILE_SIZE),      # Rooftop chasm
+        (54 * TILE_SIZE, 20.5 * TILE_SIZE, 45.5 * TILE_SIZE, 62.5 * TILE_SIZE), # Mid Hall upper air
+        (61 * TILE_SIZE, 29.5 * TILE_SIZE, 55 * TILE_SIZE, 67 * TILE_SIZE),     # Catacombs air
+    ]
+
+    # Stationary Fireball Pillars (BoneTurrets) perched on tactical ledges
+    turret_spawns = [
+        (20 * TILE_SIZE + 12.0, float(28 * TILE_SIZE)),  # Courtyard high ledge
+        (56 * TILE_SIZE + 12.0, float(10 * TILE_SIZE)),  # Rooftop B rafters
+        (69 * TILE_SIZE + 12.0, float(25 * TILE_SIZE)),  # Mid Hall east gate
+        (48 * TILE_SIZE + 12.0, float(32 * TILE_SIZE)),  # Catacombs stone dais
+    ]
+
+    # Breakable Castlevania Gothic Candles dropping healing HeartPickups
+    candle_spawns = [
+        (8 * TILE_SIZE + 12.0, float(32 * TILE_SIZE)),   # Courtyard platform
+        (22 * TILE_SIZE + 12.0, float(34 * TILE_SIZE)),  # Bell Tower entry
+        (32 * TILE_SIZE + 12.0, float(30 * TILE_SIZE)),  # Bell Tower mid ledge
+        (45 * TILE_SIZE + 12.0, float(8 * TILE_SIZE)),   # Secret high rafters
+        (72 * TILE_SIZE + 12.0, float(13 * TILE_SIZE)),  # Rooftop C exit
+        (49 * TILE_SIZE + 12.0, float(23 * TILE_SIZE)),  # Mid Hall rafters
+        (61 * TILE_SIZE + 12.0, float(23 * TILE_SIZE)),  # Mid Hall east ledge
+        (53 * TILE_SIZE + 12.0, float(30 * TILE_SIZE)),  # Catacombs mid platform
+        (71 * TILE_SIZE + 12.0, float(34 * TILE_SIZE)),  # Catacombs east floor
+        (83 * TILE_SIZE + 12.0, float(26 * TILE_SIZE)),  # Boss Antechamber pre-boss candle
     ]
 
     return CitadelLevelData(
@@ -311,4 +355,8 @@ def build_citadel_level() -> CitadelLevelData:
         boss_gate_rect=boss_gate_rect,
         boss_camera_origin=boss_camera_origin,
         dummy_spawns=dummy_spawns,
+        knight_spawns=knight_spawns,
+        wisp_spawns=wisp_spawns,
+        turret_spawns=turret_spawns,
+        candle_spawns=candle_spawns,
     )
