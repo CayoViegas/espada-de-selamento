@@ -21,6 +21,12 @@ MAP_ROWS = 36
 WORLD_WIDTH = MAP_COLS * TILE_SIZE   # 2688 px
 WORLD_HEIGHT = MAP_ROWS * TILE_SIZE  # 864 px
 
+# Boss Chamber Interior Bounds (Cols 87..109, Floor Row 32)
+BOSS_SPAWN_X = float(104 * TILE_SIZE)
+BOSS_FLOOR_Y = float(32 * TILE_SIZE)
+BOSS_ARENA_MIN_X = float(87 * TILE_SIZE + 22)
+BOSS_ARENA_MAX_X = float(110 * TILE_SIZE - 22)
+
 TILE_EMPTY = 0
 TILE_SOLID = 1
 TILE_ONE_WAY = 2
@@ -296,10 +302,8 @@ def build_citadel_level() -> CitadelLevelData:
     boss_gate_rect = pygame.Rect(85 * TILE_SIZE, 21 * TILE_SIZE, TILE_SIZE, 5 * TILE_SIZE)
     boss_camera_origin = (float(85 * TILE_SIZE), float(18 * TILE_SIZE))
 
-    # Placeholder training dummy inside the Boss Chamber (replaced by Boss in Step 4)
-    dummy_spawns = [
-        (98 * TILE_SIZE + 12.0, float(32 * TILE_SIZE)),
-    ]
+    # Boss Chamber now hosts CitadelWarden directly (no training dummy needed)
+    dummy_spawns: list[tuple[float, float]] = []
 
     # Ground Patrol Guards (SkeletonKnights) across Courtyard, Rooftops, Mid Hall, and Catacombs
     knight_spawns = [

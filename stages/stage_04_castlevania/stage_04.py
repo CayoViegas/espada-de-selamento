@@ -1,11 +1,12 @@
 """
 STAGE 4: Citadel of the Forgotten (Cidadela dos Esquecidos).
 Genre-Shifter: Mega Man X/Zero Mobility + Castlevania Gothic Action Platformer.
-Step 3: Classic Enemies, Projectiles, Breakable Candles & Healing Drops:
+Step 4: Locked 1v1 Boss Chamber & The Crimson Warden Duel:
 - Large multi-route 112x36 tile Gothic Citadel (2688x864 px) with 2D camera & 3 checkpoints.
-- SkeletonKnight (ledge-turning patrol guard), MedusaWisp (sine-wave flyer), and BoneTurret (fireball pillar).
-- Sword slashes cleave enemies, smash breakable Castlevania candles for HeartPickups, and slice projectiles.
-- Spike hazards, 6-segment vitality bar, Castlevania architectural mini-map, and checkpoint respawn.
+- SkeletonKnight, MedusaWisp, BoneTurret, breakable GothicCandles & bouncing HeartPickups.
+- Entering the Boss Chamber slams shut the iron portcullis gate, locks the 640x360 camera,
+  and begins a 1v1 duel against the Crimson Warden (Dash Cleave, Shockwave Slam, Blade Volley).
+- Defeating the Boss reopens the chamber (prepared for the Fourth Cosmic Seal in Step 5).
 """
 from dataclasses import dataclass
 import math
@@ -37,6 +38,10 @@ from stages.stage_04_castlevania.citadel_map import (
     MAP_ROWS,
     WORLD_WIDTH,
     WORLD_HEIGHT,
+    BOSS_SPAWN_X,
+    BOSS_FLOOR_Y,
+    BOSS_ARENA_MIN_X,
+    BOSS_ARENA_MAX_X,
     TILE_EMPTY,
     TILE_SOLID,
     TILE_ONE_WAY,
@@ -55,6 +60,7 @@ from stages.stage_04_castlevania.enemies import (
     GothicCandle,
     HeartPickup,
 )
+from stages.stage_04_castlevania.boss_citadel import CitadelWarden
 
 
 @dataclass
@@ -198,13 +204,16 @@ class Stage04Castlevania(BaseStage):
         self.banner_color = COLOR_GOLD
         self.banner_timer = 0.0
 
-        # Entities & Juice
+        # Entities, Boss & Juice
         self.dummies: list[TrainingDummy] = []
         self.enemies: list[BaseCitadelEnemy] = []
         self.candles: list[GothicCandle] = []
         self.projectiles: list[CitadelProjectile] = []
         self.hearts: list[HeartPickup] = []
         self.popups: list[FloatingPopup] = []
+        self.boss = CitadelWarden(BOSS_SPAWN_X, BOSS_FLOOR_Y, BOSS_ARENA_MIN_X, BOSS_ARENA_MAX_X)
+        self.boss_gate_locked = False
+        self.boss_defeated = False
         self.shake = ScreenShake()
         self.particles = ParticleEmitter()
         self.hitstop = 0
@@ -216,7 +225,7 @@ class Stage04Castlevania(BaseStage):
         self._reset_full_stage()
 
     def _spawn_world_entities(self):
-        """Populates all Citadel enemies, breakable candles, and clears transient drops/fireballs."""
+        """Populates all Citadel enemies, breakable candles, and resets boss & transient entities."""
         self.dummies = [TrainingDummy(dx, dy) for dx, dy in self.level.dummy_spawns]
         self.enemies = []
         for kx, ky in self.level.knight_spawns:
@@ -229,6 +238,9 @@ class Stage04Castlevania(BaseStage):
         self.candles = [GothicCandle(cx, cy) for cx, cy in self.level.candle_spawns]
         self.projectiles.clear()
         self.hearts.clear()
+        self.boss_gate_locked = False
+        if not self.boss_defeated:
+            self.boss.reset()
 
     def _build_minimap_surface(self) -> pygame.Surface:
         """Pre-renders a 1px-per-tile architectural silhouette of the entire 112x36 Citadel."""
@@ -255,11 +267,13 @@ class Stage04Castlevania(BaseStage):
         return surf
 
     def _reset_full_stage(self):
-        """Resets entire Stage 4 including checkpoints back to the Entrance Courtyard."""
+        """Resets entire Stage 4 including checkpoints and boss back to the Entrance Courtyard."""
         self.level = build_citadel_level()
         self.minimap_base = self._build_minimap_surface()
         self.respawn_pos = self.level.spawn_pos
         self.active_checkpoint_name = "ENTRADA"
+        self.boss_defeated = False
+        self.boss.reset()
         self._respawn_at_checkpoint(announce=False)
         self.trigger_banner("CIDADELA DOS ESQUECIDOS — PÁTIO DA ENTRADA", COLOR_GOLD, duration=2.2)
 
@@ -341,22 +355,31 @@ class Stage04Castlevania(BaseStage):
         if self.is_dead:
             return
 
-        # 1. Update Mega Man X/Zero Player Controller & 3-Hit Sword Combo
+        # Freeze player briefly during the Boss's dramatic aerial drop-in intro
+        if self.boss.state == CitadelWarden.STATE_INTRO:
+            self.boss.update(dt, self.player.x, self.player.y, self.shake, self.particles)
+            self._update_camera(dt)
+            return
+
+        # 1. Update Mega Man X/Zero Player Controller (include locked Boss Gate when sealed)
+        active_solids = self.level.solids + ([self.level.boss_gate_rect] if self.boss_gate_locked else [])
         self.player.update(
             dt,
             self.input_manager,
-            self.level.solids,
+            active_solids,
             self.level.one_way_platforms,
             self.particles,
         )
 
-        # 2. Check Checkpoints, Spikes & Zone Transitions
+        # 2. Check Checkpoints, Spikes, Zone Transitions & Boss Lock-In Trigger
         self._update_checkpoints()
         self._update_hazards()
         self._update_zones()
+        self._check_boss_trigger()
 
-        # 3. Update Training Dummies & Sword Hit Detection
+        # 3. Update World Enemies, Candles, Projectiles, Hearts & Boss 1v1 Combat
         self._update_combat_targets(dt)
+        self._update_boss_combat(dt)
 
         # 4. Update Floating Damage Popups
         alive_popups: list[FloatingPopup] = []
@@ -367,8 +390,106 @@ class Stage04Castlevania(BaseStage):
                 alive_popups.append(pop)
         self.popups = alive_popups
 
-        # 5. Update 2D Camera (Horizontal + Vertical Tracking or Boss Chamber Framing)
+        # 5. Update 2D Camera (Horizontal + Vertical Tracking or Locked Boss Chamber)
         self._update_camera(dt)
+
+    def _check_boss_trigger(self):
+        """Slams the iron portcullis gate shut and launches the 1v1 Boss intro upon entering the chamber."""
+        if self.boss_defeated or self.boss.state != CitadelWarden.STATE_DORMANT:
+            return
+
+        if self.player.get_rect().colliderect(self.level.boss_trigger_rect):
+            self.boss_gate_locked = True
+            self.in_boss_chamber = True
+            self.projectiles.clear()
+            self.player.vx = 0.0
+            self.player.is_dashing = False
+
+            # Portcullis slam impact FX
+            self.shake.trigger(duration=0.28, magnitude=6.0)
+            gate = self.level.boss_gate_rect
+            for gy in range(gate.top + 12, gate.bottom, 24):
+                self.particles.burst(gate.centerx, gy, count=6, color=COLOR_RED, speed=85.0, size=2.5)
+                self.particles.burst(gate.centerx, gy, count=4, color=COLOR_GOLD, speed=65.0, size=2.0)
+
+            self.boss.start_intro()
+            self.trigger_banner("A CÂMARA SE TRANCOU — GUARDIÃO DA CIDADELA!", COLOR_RED, duration=2.2)
+
+    def _update_boss_combat(self, dt: float):
+        """Updates the Crimson Warden AI and resolves sword strikes, wave slicing, and damage."""
+        if not self.boss.is_active_fight:
+            return
+
+        self.boss.update(dt, self.player.x, self.player.y, self.shake, self.particles)
+
+        player_rect = self.player.get_rect()
+        sword_hb = self.player.sword_hitbox if self.player.is_attacking else None
+        is_finisher = (self.player.combo_step == CitadelPlayer.COMBO_CUT_3)
+
+        # 1. Hero Sword vs Crimson Warden
+        boss_rect = self.boss.get_rect()
+        if sword_hb is not None:
+            boss_id = id(self.boss)
+            if boss_id not in self.player.hit_targets_this_swing and sword_hb.colliderect(boss_rect):
+                self.player.hit_targets_this_swing.add(boss_id)
+                damage = self.player.current_attack_damage
+                is_lethal = self.boss.take_damage(damage)
+
+                self.hitstop = self.HITSTOP_FINISHER if (is_finisher or is_lethal) else self.HITSTOP_NORMAL
+                self.shake.trigger(
+                    duration=0.45 if is_lethal else (0.16 if is_finisher else 0.09),
+                    magnitude=7.0 if is_lethal else (4.5 if is_finisher else 2.5),
+                )
+                hit_col = COLOR_GOLD if is_finisher else COLOR_CYAN
+                self.particles.burst(boss_rect.centerx, boss_rect.centery, count=16 if is_finisher else 9, color=hit_col, speed=150.0, size=3.0)
+                pop_text = f"-{damage} FINALIZADOR!" if is_finisher else f"-{damage}"
+                self.popups.append(FloatingPopup(boss_rect.centerx, boss_rect.top - 10, pop_text, hit_col, 0.65, 0.65))
+
+                if is_lethal:
+                    self._on_boss_defeated(boss_rect.centerx, boss_rect.centery)
+                    return
+
+        # 2. Hero Sword vs Boss Crescent Energy Blades (and Hazard Wave Contact on Hero)
+        for wave in self.boss.waves:
+            if wave.is_destroyed:
+                continue
+            wave_rect = wave.get_rect()
+
+            if sword_hb is not None and wave.can_be_sliced and sword_hb.colliderect(wave_rect):
+                wave.is_destroyed = True
+                self.particles.burst(wave.x, wave.y, count=12, color=COLOR_CYAN, speed=120.0, size=2.5)
+                self.popups.append(FloatingPopup(wave.x, wave.y - 14, "CORTADO!", COLOR_CYAN, 0.45, 0.45))
+                continue
+
+            if self.invulnerable_timer <= 0 and player_rect.colliderect(wave_rect):
+                wave.is_destroyed = True
+                self._damage_player(1)
+                if not self.is_dead:
+                    self.player.vy = -195.0
+                    self.player.is_grounded = False
+                    self.player.is_dashing = False
+                return
+
+        # 3. Boss Body & Active Greatsword Cleave Contact on Hero
+        boss_hit = player_rect.colliderect(boss_rect)
+        if not boss_hit and self.boss.active_sword_hitbox is not None:
+            boss_hit = player_rect.colliderect(self.boss.active_sword_hitbox)
+
+        if boss_hit and self.invulnerable_timer <= 0:
+            self._damage_player(1)
+            if not self.is_dead:
+                self.player.vy = -210.0
+                self.player.is_grounded = False
+                self.player.is_dashing = False
+
+    def _on_boss_defeated(self, bx: float, by: float):
+        """Handles Boss defeat: explodes crimson/gold particles and unlocks the chamber gate."""
+        self.boss_defeated = True
+        self.boss_gate_locked = False
+        self.particles.burst(bx, by, count=42, color=COLOR_RED, speed=210.0, size=4.0)
+        self.particles.burst(bx, by, count=30, color=COLOR_GOLD, speed=175.0, size=3.5)
+        self.particles.burst(bx, by, count=18, color=COLOR_WHITE, speed=140.0, size=3.0)
+        self.trigger_banner("★ GUARDIÃO DA CIDADELA DERROTADO! PORTÃO DESTRANCADO! ★", COLOR_GOLD, duration=3.0)
 
     def _update_checkpoints(self):
         """Activates Sealing Brazier checkpoints on contact, healing and saving respawn position."""
@@ -417,15 +538,13 @@ class Stage04Castlevania(BaseStage):
     def _update_zones(self):
         """Detects which Citadel region the player occupies and updates Boss Chamber camera flag."""
         player_pt = (int(self.player.x), int(self.player.y - 12))
-        self.in_boss_chamber = self.player.x >= self.level.boss_gate_rect.right + 8
+        self.in_boss_chamber = self.boss_gate_locked or (self.player.x >= self.level.boss_gate_rect.right + 8)
 
         for zone in self.level.zones:
             if zone.bounds.collidepoint(player_pt):
                 if zone.name != self.current_zone_name:
                     self.current_zone_name = zone.name
-                    if zone.name == "CÂMARA DO GUARDIÃO":
-                        self.trigger_banner("CÂMARA DO GUARDIÃO (DUELO 1v1 NO PASSO 4)", COLOR_RED, duration=2.4)
-                    elif self.banner_timer <= 0:
+                    if zone.name != "CÂMARA DO GUARDIÃO" and self.banner_timer <= 0:
                         self.trigger_banner(zone.name, COLOR_GOLD, duration=1.5)
                 break
 
@@ -593,9 +712,10 @@ class Stage04Castlevania(BaseStage):
         for heart in self.hearts:
             heart.draw(surface, cam_x, cam_y)
 
-        # 5. Citadel Enemies & Training Dummies
+        # 5. Citadel Enemies, Boss Crimson Warden & Training Dummies
         for enemy in self.enemies:
             enemy.draw(surface, cam_x, cam_y)
+        self.boss.draw(surface, cam_x, cam_y)
         for dummy in self.dummies:
             dummy.draw(surface, cam_x, cam_y)
 
@@ -702,13 +822,21 @@ class Stage04Castlevania(BaseStage):
                         pygame.draw.polygon(surface, self.COLOR_SPIKE_TIP, tip_pts)
 
                 elif tile == TILE_BOSS_GATE:
-                    # Shimmering Gothic Boss Threshold Archway (locks shut in Step 4)
-                    pulse = int(45 + math.sin(self.anim_time * 5.0) * 25)
-                    gate_surf = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
-                    gate_surf.fill((220, 60, 80, pulse))
-                    surface.blit(gate_surf, (sx, sy))
-                    pygame.draw.line(surface, COLOR_GOLD, (sx + 2, sy), (sx + 2, sy + TILE_SIZE), 2)
-                    pygame.draw.line(surface, COLOR_GOLD, (sx + TILE_SIZE - 3, sy), (sx + TILE_SIZE - 3, sy + TILE_SIZE), 2)
+                    if self.boss_gate_locked:
+                        # Sealed solid iron portcullis with glowing crimson lock bars
+                        pygame.draw.rect(surface, (36, 28, 42), rect)
+                        for bx in (sx + 4, sx + 11, sx + 18):
+                            pygame.draw.line(surface, (115, 118, 138), (bx, sy), (bx, sy + TILE_SIZE), 3)
+                        pygame.draw.line(surface, COLOR_RED, (sx, sy + 12), (sx + TILE_SIZE, sy + 12), 2)
+                        pygame.draw.rect(surface, COLOR_GOLD, rect, width=1)
+                    else:
+                        # Shimmering open Gothic Boss Threshold Archway
+                        pulse = int(45 + math.sin(self.anim_time * 5.0) * 25)
+                        gate_surf = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
+                        gate_surf.fill((220, 60, 80, pulse))
+                        surface.blit(gate_surf, (sx, sy))
+                        pygame.draw.line(surface, COLOR_GOLD, (sx + 2, sy), (sx + 2, sy + TILE_SIZE), 2)
+                        pygame.draw.line(surface, COLOR_GOLD, (sx + TILE_SIZE - 3, sy), (sx + TILE_SIZE - 3, sy + TILE_SIZE), 2)
 
     def _draw_checkpoints(self, surface: pygame.Surface, cam_x: int, cam_y: int):
         """Renders Gothic Sealing Braziers (dim when unlit, glowing cyan-gold when active)."""
@@ -810,20 +938,25 @@ class Stage04Castlevania(BaseStage):
             pygame.draw.rect(surface, col if is_lit else COLOR_DARK_GRAY, (bx, by, 44, 17), width=1, border_radius=3)
             TextRenderer.draw_text(surface, label, bx + 22, by + 2, size=11, color=txt_col, align="center")
 
-        # 3. Architectural Mini-Map (Top-Right below Combo Gauge)
-        self._draw_minimap(surface)
+        # 3. Architectural Mini-Map (hidden during active Boss Duel) or Boss HP Bar
+        boss_hud_visible = self.boss.state not in (CitadelWarden.STATE_DORMANT, CitadelWarden.STATE_DEFEATED)
+        if boss_hud_visible:
+            self.boss.draw_boss_hud(surface)
+        else:
+            self._draw_minimap(surface)
 
-        # 4. Top-Center Diegetic Banner (Zone transition / Checkpoint activation)
+        # 4. Top-Center Diegetic Banner (Zone transition / Checkpoint / Boss Callout)
         if self.banner_text and self.banner_timer > 0:
-            bw = min(410, max(230, len(self.banner_text) * 7 + 28))
+            banner_y = 98 if boss_hud_visible else 60
+            bw = min(440, max(230, len(self.banner_text) * 7 + 28))
             TextRenderer.draw_panel(
                 surface,
-                pygame.Rect((INTERNAL_WIDTH - bw) // 2, 60, bw, 24),
+                pygame.Rect((INTERNAL_WIDTH - bw) // 2, banner_y, bw, 24),
                 bg_color=(16, 12, 24),
                 border_color=self.banner_color,
                 border_width=1,
             )
-            TextRenderer.draw_text(surface, self.banner_text, INTERNAL_WIDTH // 2, 66, size=13, color=self.banner_color, align="center")
+            TextRenderer.draw_text(surface, self.banner_text, INTERNAL_WIDTH // 2, banner_y + 6, size=13, color=self.banner_color, align="center")
 
         # 5. Bottom Controls Bar
         TextRenderer.draw_panel(
