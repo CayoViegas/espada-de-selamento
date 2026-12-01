@@ -1,15 +1,16 @@
 """
 STAGE 4: Citadel of the Forgotten (Cidadela dos Esquecidos).
 Genre-Shifter: Mega Man X/Zero Mobility + Castlevania Gothic Action Platformer.
-Step 1: Platforming Physics & 3-Hit Sword Combo Prototype:
-- Conflict-free controls: Arrows (move), Z (jump / wall-jump), X (3-hit sword combo), A (dash).
-- Variable jump height, coyote time, jump buffering, one-way platform drop-through (Down + Z).
-- Ground Dash with afterimages, Dash-Jump momentum, Wall-Slide, and Wall-Jump / Wall Dash-Jump.
-- 3-step chained sword combo (Cut 1 -> Cut 2 -> Cut 3 Finisher) + Air Slash with hitstop & feedback.
-- Gothic training courtyard with wall-jump shaft, one-way platforms, and reactive training dummies.
+Step 2: Sprawling Labyrinth Citadel, 2D Camera, Checkpoints & Mini-Map:
+- Large multi-route 112x36 tile Gothic Citadel (2688x864 px) with upper rooftops & lower catacombs.
+- Smooth 2D camera tracking (X & Y) with directional look-ahead and Boss Chamber frame preview.
+- Three Sealing Brazier Checkpoints restoring HP and saving respawn points across the labyrinth.
+- Spike hazards, 6-segment vitality bar, invulnerability frames, and checkpoint respawn loop.
+- Castlevania-style architectural mini-map and diegetic zone transition banners.
 """
 from dataclasses import dataclass
 import math
+import random
 import pygame
 from core.constants import (
     INTERNAL_WIDTH,
@@ -31,6 +32,21 @@ from stages.base_stage import BaseStage
 from shared.ui.text_renderer import TextRenderer
 from shared.fx.effects import ScreenShake, ParticleEmitter
 from stages.stage_04_castlevania.player_controller import CitadelPlayer
+from stages.stage_04_castlevania.citadel_map import (
+    TILE_SIZE,
+    MAP_COLS,
+    MAP_ROWS,
+    WORLD_WIDTH,
+    WORLD_HEIGHT,
+    TILE_EMPTY,
+    TILE_SOLID,
+    TILE_ONE_WAY,
+    TILE_SPIKE,
+    TILE_BOSS_GATE,
+    Checkpoint,
+    CitadelLevelData,
+    build_citadel_level,
+)
 
 
 @dataclass
@@ -45,7 +61,7 @@ class FloatingPopup:
 
 
 class TrainingDummy:
-    """Reactive Gothic training scarecrow for calibrating the 3-hit sword combo."""
+    """Reactive Gothic training scarecrow for testing the 3-hit sword combo across the map."""
     WIDTH = 20
     HEIGHT = 34
     FLASH_DURATION = 0.14
@@ -92,10 +108,11 @@ class TrainingDummy:
     def draw(self, surface: pygame.Surface, cam_x: int, cam_y: int):
         dx = int(self.x + self.recoil_x - cam_x)
         dy = int(self.ground_y - cam_y)
+        if dx < -30 or dx > INTERNAL_WIDTH + 30 or dy < -40 or dy > INTERNAL_HEIGHT + 40:
+            return
 
-        # Wooden post
+        # Wooden post & crossbar
         pygame.draw.rect(surface, (85, 58, 40), (dx - 3, dy - self.HEIGHT, 6, self.HEIGHT))
-        # Crossbar arms
         pygame.draw.rect(surface, (85, 58, 40), (dx - 12, dy - 24, 24, 4))
 
         # Armored torso dummy
@@ -109,10 +126,8 @@ class TrainingDummy:
         head_col = COLOR_WHITE if self.flash_timer > 0 else (130, 120, 125)
         pygame.draw.circle(surface, head_col, (dx, dy - 31), 6)
         pygame.draw.circle(surface, border_col, (dx, dy - 31), 6, width=1)
-        # Visor slit
         pygame.draw.line(surface, COLOR_BLACK, (dx - 4, dy - 31), (dx + 4, dy - 31), 2)
 
-        # Live Combo Chain Readout above dummy
         if self.total_hits_in_chain > 0:
             label = f"{self.total_hits_in_chain} HITS ({self.total_damage_in_chain} DANO)"
             col = COLOR_GOLD if self.total_hits_in_chain >= 3 else COLOR_CYAN
@@ -120,85 +135,139 @@ class TrainingDummy:
 
 
 class Stage04Castlevania(BaseStage):
-    """Stage 4: Citadel of the Forgotten - Step 1 Platforming & 3-Hit Sword Combo Courtyard."""
-    WORLD_WIDTH = 960
-    WORLD_HEIGHT = INTERNAL_HEIGHT
-    GROUND_Y = 304
+    """Stage 4: Citadel of the Forgotten - Sprawling Labyrinth, 2D Camera & Checkpoints."""
+    WORLD_WIDTH = WORLD_WIDTH
+    WORLD_HEIGHT = WORLD_HEIGHT
+    TILE_SIZE = TILE_SIZE
 
-    CAMERA_SMOOTH_SPEED = 10.0
+    PLAYER_MAX_HP = 6
+    PLAYER_INVULN_TIME = 1.15
+    SPIKE_KNOCKBACK_VY = -245.0
+
+    CAMERA_SMOOTH_X = 8.5
+    CAMERA_SMOOTH_Y = 7.0
+    CAMERA_LOOKAHEAD_X = 34.0
     HITSTOP_NORMAL = 2
     HITSTOP_FINISHER = 4
 
     # Gothic Citadel Palette
-    COLOR_SKY_TOP = (16, 12, 26)
-    COLOR_SKY_MID = (32, 18, 42)
+    COLOR_SKY_TOP = (14, 10, 24)
+    COLOR_SKY_MID = (28, 16, 40)
     COLOR_MOON = (238, 226, 205)
-    COLOR_SILHOUETTE_FAR = (24, 16, 36)
-    COLOR_SILHOUETTE_NEAR = (34, 24, 48)
-    COLOR_STONE_FILL = (56, 52, 68)
-    COLOR_STONE_TOP = (92, 86, 112)
-    COLOR_STONE_BORDER = (28, 24, 38)
-    COLOR_PLATFORM_WOOD = (112, 74, 52)
-    COLOR_PLATFORM_HIGHLIGHT = (158, 112, 78)
+    COLOR_SILHOUETTE_FAR = (22, 14, 34)
+    COLOR_SILHOUETTE_NEAR = (32, 22, 46)
+    COLOR_INTERIOR_WALL = (22, 18, 32)
+    COLOR_STONE_FILL = (54, 50, 68)
+    COLOR_STONE_TOP = (94, 88, 116)
+    COLOR_STONE_BORDER = (26, 22, 36)
+    COLOR_PLATFORM_WOOD = (116, 76, 52)
+    COLOR_PLATFORM_HIGHLIGHT = (164, 118, 82)
+    COLOR_SPIKE_STEEL = (170, 175, 195)
+    COLOR_SPIKE_TIP = (230, 65, 78)
 
     def __init__(self, scene_manager, game_state, input_manager):
         super().__init__(scene_manager, game_state, input_manager)
 
-        self.player = CitadelPlayer(90.0, float(self.GROUND_Y))
-        self.camera_x = 0.0
-        self.camera_y = 0.0
+        # Level Data
+        self.level: CitadelLevelData = build_citadel_level()
+        self.player = CitadelPlayer(*self.level.spawn_pos)
 
-        # World Geometry
-        self.solids: list[pygame.Rect] = []
-        self.one_way_platforms: list[pygame.Rect] = []
+        # Combat Vitality & Checkpoint State
+        self.player_hp = self.PLAYER_MAX_HP
+        self.invulnerable_timer = 0.0
+        self.is_dead = False
+        self.respawn_pos: tuple[float, float] = self.level.spawn_pos
+        self.active_checkpoint_name = "ENTRADA"
+
+        # 2D Camera State
+        self.camera_x = 0.0
+        self.camera_y = float(self.WORLD_HEIGHT - INTERNAL_HEIGHT)
+        self.in_boss_chamber = False
+
+        # Zone Banner & Feedback Notifications
+        self.current_zone_name = ""
+        self.banner_text = ""
+        self.banner_color = COLOR_GOLD
+        self.banner_timer = 0.0
+
+        # Entities & Juice
         self.dummies: list[TrainingDummy] = []
         self.popups: list[FloatingPopup] = []
-
-        # Visual Juice
         self.shake = ScreenShake()
         self.particles = ParticleEmitter()
         self.hitstop = 0
+        self.anim_time = 0.0
 
-        self._build_training_courtyard()
+        # Pre-rendered Castlevania Architectural Mini-Map
+        self.minimap_base: pygame.Surface = self._build_minimap_surface()
 
-    def _build_training_courtyard(self):
-        """Constructs the Step 1 test arena with wall-jump shafts, one-way ledges, and dummies."""
-        self.solids = [
-            # Main ground floor
-            pygame.Rect(0, self.GROUND_Y, self.WORLD_WIDTH, self.WORLD_HEIGHT - self.GROUND_Y),
-            # Left & Right perimeter fortress walls
-            pygame.Rect(0, 0, 20, self.WORLD_HEIGHT),
-            pygame.Rect(self.WORLD_WIDTH - 20, 0, 20, self.WORLD_HEIGHT),
-            # Wall-jump twin pillars (shaft width = 84 px, ideal for alternating wall-jumps!)
-            pygame.Rect(380, 126, 24, self.GROUND_Y - 126),
-            pygame.Rect(488, 96, 24, self.GROUND_Y - 96),
-            # Elevated stone bastion on the right
-            pygame.Rect(610, 210, 180, self.GROUND_Y - 210),
-        ]
+        self._reset_full_stage()
 
-        self.one_way_platforms = [
-            # Step-up platforms near spawn (test variable jump + Down+Z drop-through)
-            pygame.Rect(140, 244, 88, 10),
-            pygame.Rect(256, 192, 92, 10),
-            # Upper bridge connecting right wall-jump pillar to the right bastion
-            pygame.Rect(512, 136, 98, 10),
-            # High aerial balcony (test Dash-Jump & Air Slash!)
-            pygame.Rect(740, 148, 110, 10),
-        ]
+    def _build_minimap_surface(self) -> pygame.Surface:
+        """Pre-renders a 1px-per-tile architectural silhouette of the entire 112x36 Citadel."""
+        surf = pygame.Surface((MAP_COLS, MAP_ROWS))
+        surf.fill((14, 12, 22))
 
-        self.dummies = [
-            TrainingDummy(260.0, float(self.GROUND_Y)),
-            TrainingDummy(700.0, 210.0),
-        ]
+        for r in range(MAP_ROWS):
+            for c in range(MAP_COLS):
+                tile = self.level.grid[r][c]
+                if tile == TILE_SOLID:
+                    surf.set_at((c, r), (48, 42, 64))
+                elif tile == TILE_ONE_WAY:
+                    surf.set_at((c, r), (110, 80, 62))
+                elif tile == TILE_SPIKE:
+                    surf.set_at((c, r), COLOR_RED)
+                elif tile == TILE_BOSS_GATE:
+                    surf.set_at((c, r), COLOR_GOLD)
+                else:
+                    # Subtle crimson tint inside Boss Chamber interior
+                    if c >= 86 and 18 <= r <= 32:
+                        surf.set_at((c, r), (52, 22, 34))
+                    else:
+                        surf.set_at((c, r), (24, 24, 42))
+        return surf
 
-    def enter(self, previous_stage_id: str | None = None):
-        """Resets player, camera, and training dummies when entering Stage 4."""
-        self.player.reset(90.0, float(self.GROUND_Y))
-        self.camera_x = 0.0
-        self.camera_y = 0.0
+    def _reset_full_stage(self):
+        """Resets entire Stage 4 including checkpoints back to the Entrance Courtyard."""
+        self.level = build_citadel_level()
+        self.minimap_base = self._build_minimap_surface()
+        self.respawn_pos = self.level.spawn_pos
+        self.active_checkpoint_name = "ENTRADA"
+        self.dummies = [TrainingDummy(dx, dy) for dx, dy in self.level.dummy_spawns]
+        self._respawn_at_checkpoint(announce=False)
+        self.trigger_banner("CIDADELA DOS ESQUECIDOS — PÁTIO DA ENTRADA", COLOR_GOLD, duration=2.2)
+
+    def _respawn_at_checkpoint(self, announce: bool = True):
+        """Respawns the hero at the latest activated Checkpoint with full HP."""
+        self.player.reset(*self.respawn_pos)
+        self.player_hp = self.PLAYER_MAX_HP
+        self.invulnerable_timer = 0.0
+        self.is_dead = False
+        self.in_boss_chamber = False
         self.hitstop = 0
         self.popups.clear()
-        self._build_training_courtyard()
+
+        # Snap camera cleanly onto respawn point
+        self.camera_x = self._clamp_cam_x(self.player.x - INTERNAL_WIDTH * 0.45)
+        self.camera_y = self._clamp_cam_y(self.player.y - INTERNAL_HEIGHT * 0.58)
+
+        if announce:
+            self.trigger_banner(f"RENASCIDO EM: {self.active_checkpoint_name}", COLOR_CYAN, duration=1.6)
+
+    def _clamp_cam_x(self, val: float) -> float:
+        return max(0.0, min(float(self.WORLD_WIDTH - INTERNAL_WIDTH), val))
+
+    def _clamp_cam_y(self, val: float) -> float:
+        return max(0.0, min(float(self.WORLD_HEIGHT - INTERNAL_HEIGHT), val))
+
+    def trigger_banner(self, text: str, color: tuple[int, int, int] = COLOR_GOLD, duration: float = 1.8):
+        """Displays a temporary atmospheric notification banner at the top center."""
+        self.banner_text = text
+        self.banner_color = color
+        self.banner_timer = duration
+
+    def enter(self, previous_stage_id: str | None = None):
+        self._reset_full_stage()
 
     def exit(self):
         pass
@@ -213,8 +282,23 @@ class Stage04Castlevania(BaseStage):
             return
 
         if self.input_manager.just_pressed("RESET"):
-            self.enter()
+            # Shift+R resets entire map; plain R respawns swiftly at active Checkpoint!
+            shift_held = (
+                pygame.K_LSHIFT in self.input_manager.current_keys
+                or pygame.K_RSHIFT in self.input_manager.current_keys
+            )
+            if shift_held:
+                self._reset_full_stage()
+            else:
+                self._respawn_at_checkpoint(announce=True)
             return
+
+        self.anim_time += dt
+
+        if self.banner_timer > 0:
+            self.banner_timer -= dt
+            if self.banner_timer <= 0:
+                self.banner_text = ""
 
         # Hitstop frame freeze for crisp sword impact feel
         if self.hitstop > 0:
@@ -224,13 +308,30 @@ class Stage04Castlevania(BaseStage):
         self.shake.update(dt)
         self.particles.update(dt)
 
-        # 1. Update Mega Man X/Zero Player Controller & 3-Hit Sword Combo
-        self.player.update(dt, self.input_manager, self.solids, self.one_way_platforms, self.particles)
+        if self.invulnerable_timer > 0:
+            self.invulnerable_timer -= dt
 
-        # 2. Update Training Dummies & Sword Hit Detection
+        if self.is_dead:
+            return
+
+        # 1. Update Mega Man X/Zero Player Controller & 3-Hit Sword Combo
+        self.player.update(
+            dt,
+            self.input_manager,
+            self.level.solids,
+            self.level.one_way_platforms,
+            self.particles,
+        )
+
+        # 2. Check Checkpoints, Spikes & Zone Transitions
+        self._update_checkpoints()
+        self._update_hazards()
+        self._update_zones()
+
+        # 3. Update Training Dummies & Sword Hit Detection
         self._update_combat_targets(dt)
 
-        # 3. Update Floating Damage Popups
+        # 4. Update Floating Damage Popups
         alive_popups: list[FloatingPopup] = []
         for pop in self.popups:
             pop.timer -= dt
@@ -239,12 +340,70 @@ class Stage04Castlevania(BaseStage):
                 alive_popups.append(pop)
         self.popups = alive_popups
 
-        # 4. Smooth Camera Tracking (clamped to world bounds)
-        target_cam_x = max(0.0, min(float(self.WORLD_WIDTH - INTERNAL_WIDTH), self.player.x - INTERNAL_WIDTH * 0.42))
-        self.camera_x += (target_cam_x - self.camera_x) * min(1.0, self.CAMERA_SMOOTH_SPEED * dt)
+        # 5. Update 2D Camera (Horizontal + Vertical Tracking or Boss Chamber Framing)
+        self._update_camera(dt)
+
+    def _update_checkpoints(self):
+        """Activates Sealing Brazier checkpoints on contact, healing and saving respawn position."""
+        player_rect = self.player.get_rect()
+        for cp in self.level.checkpoints:
+            # Emit gentle embers from lit braziers
+            if cp.is_active and random.random() < 0.14:
+                self.particles.burst(cp.pixel_x, cp.pixel_y - 22, count=1, color=COLOR_CYAN, speed=22.0, size=2.0)
+
+            if not cp.is_active and player_rect.colliderect(cp.get_rect()):
+                cp.is_active = True
+                self.respawn_pos = (cp.pixel_x, cp.pixel_y)
+                self.active_checkpoint_name = cp.name
+                self.player_hp = self.PLAYER_MAX_HP
+                self.shake.trigger(duration=0.16, magnitude=3.0)
+                self.particles.burst(cp.pixel_x, cp.pixel_y - 18, count=22, color=COLOR_GOLD, speed=110.0, size=3.0)
+                self.particles.burst(cp.pixel_x, cp.pixel_y - 18, count=14, color=COLOR_CYAN, speed=85.0, size=2.5)
+                self.trigger_banner(f"★ CHECKPOINT ATIVADO: {cp.name} (VIDA RESTAURADA) ★", COLOR_CYAN, duration=2.2)
+
+    def _update_hazards(self):
+        """Checks collision against castle spikes and applies damage + recovery hop."""
+        if self.invulnerable_timer > 0:
+            return
+
+        player_rect = self.player.get_rect()
+        for spike in self.level.spikes:
+            if player_rect.colliderect(spike):
+                self._damage_player(1)
+                if not self.is_dead:
+                    self.player.vy = self.SPIKE_KNOCKBACK_VY
+                    self.player.is_grounded = False
+                    self.player.is_dashing = False
+                break
+
+    def _damage_player(self, amount: int):
+        """Applies damage to the hero with invulnerability frames and Game Over check."""
+        self.player_hp = max(0, self.player_hp - amount)
+        self.invulnerable_timer = self.PLAYER_INVULN_TIME
+        self.shake.trigger(duration=0.22, magnitude=5.0)
+        self.particles.burst(self.player.x, self.player.y - 14, count=16, color=COLOR_RED, speed=130.0, size=3.0)
+        self.popups.append(FloatingPopup(self.player.x, self.player.y - 32, f"-{amount}", COLOR_RED, 0.6, 0.6))
+
+        if self.player_hp <= 0:
+            self.is_dead = True
+
+    def _update_zones(self):
+        """Detects which Citadel region the player occupies and updates Boss Chamber camera flag."""
+        player_pt = (int(self.player.x), int(self.player.y - 12))
+        self.in_boss_chamber = self.player.x >= self.level.boss_gate_rect.right + 8
+
+        for zone in self.level.zones:
+            if zone.bounds.collidepoint(player_pt):
+                if zone.name != self.current_zone_name:
+                    self.current_zone_name = zone.name
+                    if zone.name == "CÂMARA DO GUARDIÃO":
+                        self.trigger_banner("CÂMARA DO GUARDIÃO (DUELO 1v1 NO PASSO 4)", COLOR_RED, duration=2.4)
+                    elif self.banner_timer <= 0:
+                        self.trigger_banner(zone.name, COLOR_GOLD, duration=1.5)
+                break
 
     def _update_combat_targets(self, dt: float):
-        """Checks active sword hitboxes against dummies and applies feedback."""
+        """Checks active sword hitboxes against dummies and applies hitstop & popups."""
         for dummy in self.dummies:
             dummy.update(dt)
 
@@ -268,119 +427,226 @@ class Stage04Castlevania(BaseStage):
                             FloatingPopup(dummy.x, dummy.ground_y - 38, pop_text, hit_col, 0.65, 0.65)
                         )
 
+    def _update_camera(self, dt: float):
+        """Smoothly tracks the player in 2D or locks cleanly onto the Boss Chamber frame."""
+        if self.in_boss_chamber:
+            target_x, target_y = self.level.boss_camera_origin
+        else:
+            look_x = self.player.facing * self.CAMERA_LOOKAHEAD_X
+            target_x = self._clamp_cam_x(self.player.x + look_x - INTERNAL_WIDTH * 0.5)
+            target_y = self._clamp_cam_y(self.player.y - INTERNAL_HEIGHT * 0.56)
+
+        self.camera_x += (target_x - self.camera_x) * min(1.0, self.CAMERA_SMOOTH_X * dt)
+        self.camera_y += (target_y - self.camera_y) * min(1.0, self.CAMERA_SMOOTH_Y * dt)
+
     def draw(self, surface: pygame.Surface):
         off_x, off_y = self.shake.get_offset()
         cam_x = int(self.camera_x) - off_x
         cam_y = int(self.camera_y) - off_y
 
-        # 1. Gothic Moonlit Sky & Parallax Castle Silhouettes
-        self._draw_background(surface, cam_x, off_y)
+        # 1. Moonlit Gothic Sky & Multi-Layer Parallax Castle Skyline
+        self._draw_background(surface, cam_x, cam_y)
 
-        # 2. Solid Stone Architecture
-        self._draw_solids(surface, cam_x, cam_y)
+        # 2. Visible Tile Grid (Solids, One-Way Platforms, Spikes & Boss Gate)
+        self._draw_visible_tiles(surface, cam_x, cam_y)
 
-        # 3. One-Way Platforms
-        self._draw_one_way_platforms(surface, cam_x, cam_y)
+        # 3. Sealing Brazier Checkpoints
+        self._draw_checkpoints(surface, cam_x, cam_y)
 
-        # 4. World Hints (Wall-Jump Shaft & Platform labels)
-        self._draw_world_hints(surface, cam_x, cam_y)
-
-        # 5. Training Dummies
+        # 4. Training Dummies
         for dummy in self.dummies:
             dummy.draw(surface, cam_x, cam_y)
 
-        # 6. Hero Player + Sword Slash Arcs
-        self.player.draw(surface, cam_x, cam_y)
+        # 5. Hero Player (blinks during invulnerability)
+        if not self.is_dead:
+            if self.invulnerable_timer <= 0 or int(pygame.time.get_ticks() / 65) % 2 == 0:
+                self.player.draw(surface, cam_x, cam_y)
 
-        # 7. Particles
+        # 6. World Particles
         self.particles.draw(surface, -cam_x, -cam_y)
 
-        # 8. Floating Damage Numbers
+        # 7. Floating Combat Popups
         for pop in self.popups:
             TextRenderer.draw_text(surface, pop.text, int(pop.x - cam_x), int(pop.y - cam_y), size=14, color=pop.color, align="center")
 
-        # 9. HUD & Combo Gauge
+        # 8. HUD: Vitality, Mobility, Combo Gauge, Architectural Mini-Map & Banners
         self._draw_hud(surface)
 
-    def _draw_background(self, surface: pygame.Surface, cam_x: int, off_y: int):
-        """Renders Castlevania-inspired moonlit twilight sky and parallax cathedral spires."""
+        # 9. Game Over Overlay
+        if self.is_dead:
+            self._draw_game_over(surface)
+
+    def _draw_background(self, surface: pygame.Surface, cam_x: int, cam_y: int):
+        """Renders Gothic night sky, full moon, and parallax silhouettes adapting to elevation."""
         surface.fill(self.COLOR_SKY_TOP)
-        pygame.draw.rect(surface, self.COLOR_SKY_MID, (0, INTERNAL_HEIGHT // 2, INTERNAL_WIDTH, INTERNAL_HEIGHT // 2))
+        horizon_y = max(40, int(INTERNAL_HEIGHT * 0.55 - cam_y * 0.15))
+        pygame.draw.rect(surface, self.COLOR_SKY_MID, (0, horizon_y, INTERNAL_WIDTH, INTERNAL_HEIGHT - horizon_y))
 
         # Giant Gothic Full Moon
-        moon_x = 510 - int(cam_x * 0.08)
-        moon_y = 72 + off_y
+        moon_x = 500 - int(cam_x * 0.05)
+        moon_y = 72 - int(cam_y * 0.06)
         halo = pygame.Surface((96, 96), pygame.SRCALPHA)
-        pygame.draw.circle(halo, (220, 200, 180, 35), (48, 48), 44)
+        pygame.draw.circle(halo, (220, 200, 180, 32), (48, 48), 44)
         surface.blit(halo, (moon_x - 48, moon_y - 48))
-        pygame.draw.circle(surface, self.COLOR_MOON, (moon_x, moon_y), 28)
+        pygame.draw.circle(surface, self.COLOR_MOON, (moon_x, moon_y), 26)
 
-        # Far parallax cathedral towers (factor 0.2)
-        far_x = int(cam_x * 0.2)
-        for tx in range(40, 960, 140):
+        # Far parallax cathedral spires (factor 0.15)
+        far_x = int(cam_x * 0.15)
+        far_y = int(cam_y * 0.12)
+        for tx in range(0, 1600, 140):
             sx = tx - far_x
-            pygame.draw.rect(surface, self.COLOR_SILHOUETTE_FAR, (sx, 140, 48, 170))
-            pygame.draw.polygon(surface, self.COLOR_SILHOUETTE_FAR, [(sx - 4, 140), (sx + 24, 92), (sx + 52, 140)])
+            if -70 <= sx <= INTERNAL_WIDTH + 70:
+                base_y = 210 - far_y
+                pygame.draw.rect(surface, self.COLOR_SILHOUETTE_FAR, (sx, base_y, 50, 260))
+                pygame.draw.polygon(surface, self.COLOR_SILHOUETTE_FAR, [(sx - 4, base_y), (sx + 25, base_y - 54), (sx + 54, base_y)])
 
-        # Near parallax battlements (factor 0.45)
-        near_x = int(cam_x * 0.45)
-        for bx in range(0, 1100, 96):
+        # Near parallax castle windows & arches (factor 0.35)
+        near_x = int(cam_x * 0.35)
+        near_y = int(cam_y * 0.25)
+        for bx in range(0, 2200, 112):
             sx = bx - near_x
-            pygame.draw.rect(surface, self.COLOR_SILHOUETTE_NEAR, (sx, 215, 68, 95))
-            # Glowing gothic stained-glass window slit
-            pygame.draw.rect(surface, (110, 45, 70), (sx + 28, 232, 10, 24), border_radius=4)
+            if -80 <= sx <= INTERNAL_WIDTH + 80:
+                top_y = 240 - near_y
+                pygame.draw.rect(surface, self.COLOR_SILHOUETTE_NEAR, (sx, top_y, 76, 260))
+                pygame.draw.rect(surface, (105, 42, 68), (sx + 32, top_y + 22, 12, 28), border_radius=5)
 
-    def _draw_solids(self, surface: pygame.Surface, cam_x: int, cam_y: int):
-        """Renders solid stone floors, walls, and castle masonry pillars."""
-        for s in self.solids:
-            draw_r = s.move(-cam_x, -cam_y)
-            pygame.draw.rect(surface, self.COLOR_STONE_FILL, draw_r)
-            # Top stone trim
-            pygame.draw.rect(surface, self.COLOR_STONE_TOP, (draw_r.left, draw_r.top, draw_r.width, min(5, draw_r.height)))
-            pygame.draw.rect(surface, self.COLOR_STONE_BORDER, draw_r, width=2)
+    def _draw_visible_tiles(self, surface: pygame.Surface, cam_x: int, cam_y: int):
+        """Viewport-culled renderer for solid masonry, one-way ledges, spikes, and the Boss Gate."""
+        start_c = max(0, cam_x // TILE_SIZE - 1)
+        end_c = min(MAP_COLS - 1, (cam_x + INTERNAL_WIDTH) // TILE_SIZE + 1)
+        start_r = max(0, cam_y // TILE_SIZE - 1)
+        end_r = min(MAP_ROWS - 1, (cam_y + INTERNAL_HEIGHT) // TILE_SIZE + 1)
 
-            # Subtle brick courses on wider surfaces
-            for by in range(draw_r.top + 16, draw_r.bottom, 16):
-                pygame.draw.line(surface, self.COLOR_STONE_BORDER, (draw_r.left + 2, by), (draw_r.right - 2, by), 1)
+        grid = self.level.grid
+        for r in range(start_r, end_r + 1):
+            row = grid[r]
+            sy = r * TILE_SIZE - cam_y
+            for c in range(start_c, end_c + 1):
+                tile = row[c]
+                if tile == TILE_EMPTY:
+                    continue
 
-    def _draw_one_way_platforms(self, surface: pygame.Surface, cam_x: int, cam_y: int):
-        """Renders drop-through wooden/stone scaffold ledges."""
-        for plat in self.one_way_platforms:
-            draw_p = plat.move(-cam_x, -cam_y)
-            pygame.draw.rect(surface, self.COLOR_PLATFORM_WOOD, draw_p, border_radius=2)
-            pygame.draw.line(surface, self.COLOR_PLATFORM_HIGHLIGHT, (draw_p.left + 1, draw_p.top + 1), (draw_p.right - 1, draw_p.top + 1), 2)
-            pygame.draw.rect(surface, COLOR_BLACK, draw_p, width=1, border_radius=2)
+                sx = c * TILE_SIZE - cam_x
+                rect = pygame.Rect(sx, sy, TILE_SIZE, TILE_SIZE)
 
-    def _draw_world_hints(self, surface: pygame.Surface, cam_x: int, cam_y: int):
-        """Draws subtle diegetic practice hints inside the courtyard."""
-        TextRenderer.draw_text(surface, "TESTE COMBO [X-X-X]", 260 - cam_x, 236 - cam_y, size=12, color=COLOR_LIGHT_GRAY, align="center")
-        TextRenderer.draw_text(surface, "WALL-JUMP [Z]", 446 - cam_x, 180 - cam_y, size=12, color=COLOR_CYAN, align="center")
-        TextRenderer.draw_text(surface, "DASH-JUMP [A + Z]", 560 - cam_x, 114 - cam_y, size=12, color=COLOR_GOLD, align="center")
+                if tile == TILE_SOLID:
+                    pygame.draw.rect(surface, self.COLOR_STONE_FILL, rect)
+                    # Highlighted top edge when exposed to open air above
+                    if r > 0 and grid[r - 1][c] != TILE_SOLID:
+                        pygame.draw.rect(surface, self.COLOR_STONE_TOP, (sx, sy, TILE_SIZE, 4))
+                    pygame.draw.rect(surface, self.COLOR_STONE_BORDER, rect, width=1)
+                    # Subtle stone mortar detail
+                    mortar_x = sx + (12 if (r + c) % 2 == 0 else 6)
+                    pygame.draw.line(surface, self.COLOR_STONE_BORDER, (mortar_x, sy + 5), (mortar_x, sy + TILE_SIZE - 2), 1)
+
+                elif tile == TILE_ONE_WAY:
+                    ledge = pygame.Rect(sx, sy, TILE_SIZE, 8)
+                    pygame.draw.rect(surface, self.COLOR_PLATFORM_WOOD, ledge)
+                    pygame.draw.line(surface, self.COLOR_PLATFORM_HIGHLIGHT, (sx, sy + 1), (sx + TILE_SIZE - 1, sy + 1), 2)
+                    pygame.draw.rect(surface, COLOR_BLACK, ledge, width=1)
+
+                elif tile == TILE_SPIKE:
+                    # Pair of razor-sharp gothic iron spikes resting on the lower half
+                    for ox in (0, 12):
+                        pts = [(sx + ox + 1, sy + TILE_SIZE), (sx + ox + 6, sy + 9), (sx + ox + 11, sy + TILE_SIZE)]
+                        pygame.draw.polygon(surface, self.COLOR_SPIKE_STEEL, pts)
+                        pygame.draw.polygon(surface, COLOR_BLACK, pts, width=1)
+                        # Crimson warning tip
+                        tip_pts = [(sx + ox + 4, sy + 14), (sx + ox + 6, sy + 9), (sx + ox + 8, sy + 14)]
+                        pygame.draw.polygon(surface, self.COLOR_SPIKE_TIP, tip_pts)
+
+                elif tile == TILE_BOSS_GATE:
+                    # Shimmering Gothic Boss Threshold Archway (locks shut in Step 4)
+                    pulse = int(45 + math.sin(self.anim_time * 5.0) * 25)
+                    gate_surf = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
+                    gate_surf.fill((220, 60, 80, pulse))
+                    surface.blit(gate_surf, (sx, sy))
+                    pygame.draw.line(surface, COLOR_GOLD, (sx + 2, sy), (sx + 2, sy + TILE_SIZE), 2)
+                    pygame.draw.line(surface, COLOR_GOLD, (sx + TILE_SIZE - 3, sy), (sx + TILE_SIZE - 3, sy + TILE_SIZE), 2)
+
+    def _draw_checkpoints(self, surface: pygame.Surface, cam_x: int, cam_y: int):
+        """Renders Gothic Sealing Braziers (dim when unlit, glowing cyan-gold when active)."""
+        for cp in self.level.checkpoints:
+            cx = int(cp.pixel_x - cam_x)
+            cy = int(cp.pixel_y - cam_y)
+            if cx < -30 or cx > INTERNAL_WIDTH + 30 or cy < -40 or cy > INTERNAL_HEIGHT + 40:
+                continue
+
+            # Iron brazier pedestal
+            pygame.draw.rect(surface, (62, 66, 80), (cx - 4, cy - 16, 8, 16))
+            pygame.draw.polygon(surface, (85, 90, 108), [(cx - 9, cy - 20), (cx + 9, cy - 20), (cx + 5, cy - 13), (cx - 5, cy - 13)])
+            pygame.draw.line(surface, COLOR_BLACK, (cx - 9, cy - 20), (cx + 9, cy - 20), 1)
+
+            if cp.is_active:
+                flicker = math.sin(self.anim_time * 16.0) * 2.5
+                # Glowing radial halo
+                halo = pygame.Surface((36, 36), pygame.SRCALPHA)
+                pygame.draw.circle(halo, (60, 210, 230, 75), (18, 18), 16)
+                surface.blit(halo, (cx - 18, cy - 42))
+                # Flame tongue
+                flame_pts = [(cx - 6, cy - 20), (cx, cy - 34 - int(flicker)), (cx + 6, cy - 20)]
+                pygame.draw.polygon(surface, COLOR_CYAN, flame_pts)
+                inner_pts = [(cx - 3, cy - 20), (cx, cy - 29 - int(flicker * 0.6)), (cx + 3, cy - 20)]
+                pygame.draw.polygon(surface, COLOR_GOLD, inner_pts)
+            else:
+                TextRenderer.draw_text(surface, "CHECKPOINT", cx, cy - 34, size=10, color=COLOR_LIGHT_GRAY, align="center")
+
+    def _draw_minimap(self, surface: pygame.Surface):
+        """Draws the Castlevania-style architectural mini-map in the top-right corner."""
+        map_x = INTERNAL_WIDTH - MAP_COLS - 14
+        map_y = 60
+        frame = pygame.Rect(map_x - 3, map_y - 3, MAP_COLS + 6, MAP_ROWS + 6)
+        TextRenderer.draw_panel(surface, frame, bg_color=(12, 10, 18), border_color=COLOR_PURPLE, border_width=1)
+        surface.blit(self.minimap_base, (map_x, map_y))
+
+        # Draw Checkpoints on Mini-Map
+        for cp in self.level.checkpoints:
+            col = COLOR_CYAN if cp.is_active else COLOR_GOLD
+            pygame.draw.circle(surface, col, (map_x + cp.tile_x, map_y + cp.tile_y), 2)
+
+        # Draw pulsing Player Marker
+        ptx = max(0, min(MAP_COLS - 1, int(self.player.x // TILE_SIZE)))
+        pty = max(0, min(MAP_ROWS - 1, int((self.player.y - 12) // TILE_SIZE)))
+        marker_col = COLOR_WHITE if int(self.anim_time * 6.0) % 2 == 0 else COLOR_CYAN
+        pygame.draw.circle(surface, marker_col, (map_x + ptx, map_y + pty), 2)
 
     def _draw_hud(self, surface: pygame.Surface):
-        """Draws top title, mobility state badge, live 3-cut combo gauge, and controls bar."""
-        # Top-Left Title & Mobility Telemetry
+        """Draws Vitality gauge, current Zone, Combo Gauge, Mini-Map, and controls bar."""
+        # 1. Top-Left Vitality & Zone Panel
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(14, 10, 290, 44),
-            bg_color=(20, 16, 30),
+            pygame.Rect(12, 10, 214, 46),
+            bg_color=(18, 14, 28),
             border_color=COLOR_PURPLE,
             border_width=1,
         )
-        TextRenderer.draw_text(surface, "STAGE 4: CIDADELA DOS ESQUECIDOS", 24, 16, size=14, color=COLOR_GOLD)
-        state_col = COLOR_CYAN if self.player.is_dashing or self.player.is_dash_jumping else COLOR_LIGHT_GRAY
-        TextRenderer.draw_text(surface, f"Estado: {self.player.state_label}", 24, 34, size=13, color=state_col)
+        zone_title = self.current_zone_name if self.current_zone_name else "CIDADELA DOS ESQUECIDOS"
+        TextRenderer.draw_text(surface, zone_title, 20, 15, size=12, color=COLOR_GOLD)
 
-        # Top-Right Live 3-Hit Combo Gauge
-        combo_x = INTERNAL_WIDTH - 204
+        # 6-Segment Mega Man / Castlevania Vitality Bar
+        TextRenderer.draw_text(surface, "HP", 20, 34, size=12, color=COLOR_LIGHT_GRAY)
+        for i in range(self.PLAYER_MAX_HP):
+            seg_x = 42 + i * 16
+            seg_y = 33
+            filled = i < self.player_hp
+            seg_col = COLOR_RED if filled else (38, 28, 44)
+            pygame.draw.rect(surface, seg_col, (seg_x, seg_y, 13, 12), border_radius=2)
+            pygame.draw.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (seg_x, seg_y, 13, 12), width=1, border_radius=2)
+
+        # State tag beside HP bar
+        state_col = COLOR_CYAN if (self.player.is_dashing or self.player.is_dash_jumping) else COLOR_LIGHT_GRAY
+        TextRenderer.draw_text(surface, self.player.state_label, 145, 34, size=11, color=state_col)
+
+        # 2. Top-Right Live 3-Hit Combo Gauge
+        combo_x = INTERNAL_WIDTH - 196
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(combo_x, 10, 190, 44),
-            bg_color=(20, 16, 30),
+            pygame.Rect(combo_x, 10, 184, 42),
+            bg_color=(18, 14, 28),
             border_color=COLOR_GOLD if self.player.combo_step == CitadelPlayer.COMBO_CUT_3 else COLOR_MID_GRAY,
             border_width=1,
         )
-        TextRenderer.draw_text(surface, "COMBO DE ESPADA", combo_x + 95, 15, size=12, color=COLOR_LIGHT_GRAY, align="center")
+        TextRenderer.draw_text(surface, "COMBO DE ESPADA", combo_x + 92, 14, size=11, color=COLOR_LIGHT_GRAY, align="center")
 
         active_step = self.player.combo_step
         chained_step = self.player.last_ground_cut if self.player.combo_window_timer > 0 else 0
@@ -389,22 +655,58 @@ class Stage04Castlevania(BaseStage):
             ("2", CitadelPlayer.COMBO_CUT_2, CitadelPlayer.COLOR_CUT_2),
             ("3!", CitadelPlayer.COMBO_CUT_3, COLOR_GOLD),
         ]):
-            bx = combo_x + 18 + idx * 56
-            by = 30
+            bx = combo_x + 14 + idx * 55
+            by = 28
             is_lit = (active_step == step_id) or (chained_step >= step_id and active_step == 0)
             fill = col if is_lit else (32, 28, 44)
             txt_col = COLOR_BLACK if is_lit else COLOR_MID_GRAY
-            pygame.draw.rect(surface, fill, (bx, by, 44, 18), border_radius=3)
-            pygame.draw.rect(surface, col if is_lit else COLOR_DARK_GRAY, (bx, by, 44, 18), width=1, border_radius=3)
-            TextRenderer.draw_text(surface, label, bx + 22, by + 3, size=12, color=txt_col, align="center")
+            pygame.draw.rect(surface, fill, (bx, by, 44, 17), border_radius=3)
+            pygame.draw.rect(surface, col if is_lit else COLOR_DARK_GRAY, (bx, by, 44, 17), width=1, border_radius=3)
+            TextRenderer.draw_text(surface, label, bx + 22, by + 2, size=11, color=txt_col, align="center")
 
-        # Bottom Controls Bar
+        # 3. Architectural Mini-Map (Top-Right below Combo Gauge)
+        self._draw_minimap(surface)
+
+        # 4. Top-Center Diegetic Banner (Zone transition / Checkpoint activation)
+        if self.banner_text and self.banner_timer > 0:
+            bw = min(410, max(230, len(self.banner_text) * 7 + 28))
+            TextRenderer.draw_panel(
+                surface,
+                pygame.Rect((INTERNAL_WIDTH - bw) // 2, 60, bw, 24),
+                bg_color=(16, 12, 24),
+                border_color=self.banner_color,
+                border_width=1,
+            )
+            TextRenderer.draw_text(surface, self.banner_text, INTERNAL_WIDTH // 2, 66, size=13, color=self.banner_color, align="center")
+
+        # 5. Bottom Controls Bar
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect((INTERNAL_WIDTH - 590) // 2, INTERNAL_HEIGHT - 22, 590, 19),
-            bg_color=(18, 14, 26),
+            pygame.Rect((INTERNAL_WIDTH - 610) // 2, INTERNAL_HEIGHT - 22, 610, 19),
+            bg_color=(16, 12, 24),
             border_color=(60, 48, 82),
             border_width=1,
         )
-        hint = "[SETAS] Mover   [Z] Pular/Wall-Jump   [▼+Z] Descer   [X] Combo 1-2-3   [A] Dash   [R] Reset   [ESC] Menu"
-        TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 17, size=12, color=COLOR_LIGHT_GRAY, align="center")
+        hint = "[SETAS] Mover  [Z] Pulo/Wall-Jump  [▼+Z] Descer  [X] Combo/Giro  [A] Dash  [R] Checkpoint  [ESC] Menu"
+        TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 17, size=11, color=COLOR_LIGHT_GRAY, align="center")
+
+    def _draw_game_over(self, surface: pygame.Surface):
+        """Renders Game Over overlay offering instant respawn at the last Checkpoint."""
+        overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((16, 10, 22, 185))
+        surface.blit(overlay, (0, 0))
+
+        box_w = 430
+        box_h = 98
+        box_x = (INTERNAL_WIDTH - box_w) // 2
+        box_y = (INTERNAL_HEIGHT - box_h) // 2
+        TextRenderer.draw_panel(
+            surface,
+            pygame.Rect(box_x, box_y, box_w, box_h),
+            bg_color=(26, 16, 30),
+            border_color=COLOR_RED,
+            border_width=2,
+        )
+        TextRenderer.draw_text(surface, "VOCÊ CAIU NA CIDADELA", INTERNAL_WIDTH // 2, box_y + 16, size=19, color=COLOR_RED, align="center")
+        TextRenderer.draw_text(surface, f"Último Checkpoint: {self.active_checkpoint_name}", INTERNAL_WIDTH // 2, box_y + 42, size=13, color=COLOR_GOLD, align="center")
+        TextRenderer.draw_text(surface, "[R] Renascer no Checkpoint   |   [ESC] Santuário", INTERNAL_WIDTH // 2, box_y + 66, size=14, color=COLOR_WHITE, align="center")
