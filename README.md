@@ -1,1 +1,67 @@
 # A Espada de Selamento
+
+Protótipo jogável em Python (`pygame-ce`) de **A Espada de Selamento** — um jogo retrô antológico onde cada fase explora um gênero diferente, acessíveis a partir do **Santuário dos Portais (Lobby)**.
+
+---
+
+## Pré-requisitos
+
+- **Python 3.10 ou superior** instalado ([python.org](https://www.python.org/downloads/)).
+  - *No Windows, durante a instalação do Python, lembre-se de marcar a opção **"Add Python to PATH"**.*
+
+---
+
+## Como baixar e executar
+
+### 1. Baixe o projeto
+Você pode clonar o repositório com Git:
+```bash
+git clone <URL_DO_REPOSITORIO>
+cd espada-de-selamento
+```
+*(Ou clique no botão verde **Code → Download ZIP** no GitHub, extraia a pasta e abra o terminal dentro dela.)*
+
+### 2. Instale a dependência (`pygame-ce`)
+```bash
+pip install -r requirements.txt
+```
+
+<details>
+<summary>Opcional: usando ambiente virtual (venv)</summary>
+
+```bash
+python -m venv venv
+# No Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# No Linux / macOS:
+source venv/bin/activate
+
+pip install -r requirements.txt
+```
+</details>
+
+### 3. Execute o jogo
+```bash
+python main.py
+```
+
+---
+
+## Controles e Fases Disponíveis
+
+### Atalhos Universais (dentro de qualquer fase)
+- **`ESC`**: Voltar ao Santuário (Lobby)
+- **`R`**: Reiniciar a fase atual
+
+### Santuário dos Portais (Lobby)
+- **`WASD` / `Setas`**: Caminhar entre os portais
+- **`E` / `Espaço`**: Entrar no portal ativo
+
+### Fases Jogáveis
+| Fase | Estilo | Controles Principais |
+| :--- | :--- | :--- |
+| **Stage 1: Cidade dos Murmúrios** | Top-Down (Zelda / Isaac) | `WASD / Setas`: Mover • `Espaço / J / X`: Espada |
+| **Stage 2: Ruínas Sagradas** | Duelo *Timing Hero* (Boss) | `▲ / ▼ / ◄`: Esquivas • `Z`: Parry • `X`: Ataque / Crítico |
+| **Stage 3: Floresta dos Ecos** | Labirinto *Bomberman* | `Setas / WASD`: Grid • `Espaço / Z / X`: Runa de Luz |
+| **Stage 4: Cidadela dos Esquecidos** *(Protótipo)* | *Castlevania / Mega Man X-Zero* | `Setas`: Mover • `Z`: Pulo / Wall-Jump • `▼+Z`: Descer • `X`: Combo 1-2-3 • `A`: Dash |
+| **Secret 2: O Hipercubo Fraturado** | Plataforma + *Level Shifter* 2x3 | `WASD / Setas`: Mover • `Espaço / W`: Pular • `TAB / Shift`: Modo Shifter |
