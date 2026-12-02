@@ -1,13 +1,15 @@
 """
 STAGE 5: Forest Hill Arena (Colina da Floresta).
 Genre-Shifter: Action-Pong Boss Battle defending the village behind the hero.
-Step 1: Forest Hill Arena, Vertical Defender (Paddle), Pong Physics & Super Smash:
-- Full-screen 640x360 Pong arena with the lit village/city barrier on the left and bankable wind rails.
-- Responsive vertical hero movement (Arrows / WASD) + Vertical Dash (Z / A / Shift) with afterimages.
-- Authentic Pong angle deflection based on paddle hit offset.
-- Timed Super Smash (X / Space / J) boosting speed, igniting orbs gold, and dealing 2x damage.
-- Dual vitality HUD: Hero HP (ready for dark projectiles in Step 2) and City Integrity Shield.
-- Step 1 practice orb launcher on the right wall to test angled shots, bank bounces, and Super Smashes.
+Step 2: Shadow Dragon Boss, Head-as-Paddle Pong Rally & Dual Projectile Combat:
+- Colossal Shadow Dragon looming on the right side (30 HP):
+  - Its horned HEAD acts as the opposing Pong paddle:
+    - Normal reflected orb hitting the Head -> Dragon bats it back in a faster Pong Rally!
+    - SUPER SMASH orb hitting the Head -> CRITICAL HIT (-3 HP) shattering through its jaw!
+  - Any reflected orb getting PAST the Head into the looming Dragon BODY -> GOAL (-1 HP)!
+- Two distinct projectile types:
+  - Dragon Fire Orbs (Orange/Gold): Deflect back into the Dragon (missing hits the City Shield!).
+  - Corrupted Shadow Bolts (Dark Purple/Red): Must be dodged (touching them hurts the Hero!).
 """
 from dataclasses import dataclass
 import math
@@ -33,6 +35,7 @@ from core.constants import (
 from stages.base_stage import BaseStage
 from shared.ui.text_renderer import TextRenderer
 from shared.fx.effects import ScreenShake, ParticleEmitter
+from stages.stage_05_pong.boss_shadow_dragon import ShadowDragon, ShadowBolt
 
 
 @dataclass
@@ -46,7 +49,7 @@ class VerticalAfterimage:
 
 @dataclass
 class FloatingCallout:
-    """Temporary floating combat callout (e.g., SUPER SMASH!, -1 CIDADE)."""
+    """Temporary floating combat callout (e.g., SUPER SMASH!, CRÍTICO NA CABEÇA!, GOL NO CORPO!)."""
     x: float
     y: float
     text: str
@@ -55,10 +58,10 @@ class FloatingCallout:
 
 
 class PongOrb:
-    """Deflectable energy orb governed by Pong wall-bounce and paddle-angle physics."""
+    """Deflectable dragon fire orb governed by Pong wall-bounce and paddle-angle physics."""
     RADIUS = 7
     BASE_SPEED = 240.0
-    SPEED_STEP_PER_BOUNCE = 18.0
+    SPEED_STEP_PER_BOUNCE = 20.0
     SMASH_SPEED_MULT = 1.42
     MAX_SPEED = 470.0
     TRAIL_MAX_LEN = 8
@@ -69,9 +72,8 @@ class PongOrb:
         self.speed = self.BASE_SPEED if speed is None else speed
         self.vx = math.cos(angle_rad) * self.speed
         self.vy = math.sin(angle_rad) * self.speed
-        self.is_reflected = False      # True when flying right toward the Boss/Target
-        self.is_super_smashed = False  # True when ignited via timed Super Smash (2x damage)
-        self.damage = 1
+        self.is_reflected = False      # True when flying right toward the Dragon
+        self.is_super_smashed = False  # True when ignited via timed Super Smash (Head Crit!)
         self.is_destroyed = False
         self.trail: list[tuple[float, float]] = []
 
@@ -88,14 +90,20 @@ class PongOrb:
         self.is_reflected = True
         if is_smash:
             self.is_super_smashed = True
-            self.damage = 2
             self.speed = min(self.MAX_SPEED, max(self.speed, self.BASE_SPEED) * self.SMASH_SPEED_MULT)
         else:
             self.is_super_smashed = False
-            self.damage = 1
             self.speed = min(self.MAX_SPEED, self.speed + self.SPEED_STEP_PER_BOUNCE)
 
         self.vx = abs(math.cos(angle_rad) * self.speed)
+        self.vy = math.sin(angle_rad) * self.speed
+
+    def deflect_left(self, angle_rad: float):
+        """Dragon Head paddle bats a normal orb back leftward in an accelerating Pong rally."""
+        self.is_reflected = False
+        self.is_super_smashed = False
+        self.speed = min(self.MAX_SPEED, self.speed + self.SPEED_STEP_PER_BOUNCE)
+        self.vx = -abs(math.cos(angle_rad) * self.speed)
         self.vy = math.sin(angle_rad) * self.speed
 
     def update(self, dt: float, top_y: float, bottom_y: float, particles: ParticleEmitter):
@@ -110,14 +118,12 @@ class PongOrb:
         self.x += self.vx * dt
         self.y += self.vy * dt
 
-        # Top rail bounce
         if self.y - self.RADIUS <= top_y:
             self.y = top_y + self.RADIUS
             self.vy = abs(self.vy)
             col = COLOR_GOLD if self.is_super_smashed else COLOR_CYAN
             particles.burst(self.x, top_y + 2, count=7, color=col, speed=85.0, size=2.0)
 
-        # Bottom rail bounce
         elif self.y + self.RADIUS >= bottom_y:
             self.y = bottom_y - self.RADIUS
             self.vy = -abs(self.vy)
@@ -128,7 +134,6 @@ class PongOrb:
         if self.is_destroyed:
             return
 
-        # Motion Trail
         trail_col = COLOR_GOLD if self.is_super_smashed else (COLOR_CYAN if self.is_reflected else COLOR_ORANGE)
         for idx, (tx, ty) in enumerate(self.trail):
             ratio = (idx + 1) / max(1, len(self.trail))
@@ -155,13 +160,12 @@ class PongOrb:
 
 
 class Stage05Pong(BaseStage):
-    """Stage 5: Forest Hill Arena - Action-Pong defense prototype (Step 1)."""
+    """Stage 5: Forest Hill Arena - Action-Pong Boss Battle vs Shadow Dragon."""
     # Arena Boundaries
     ARENA_TOP = 54.0
     ARENA_BOTTOM = 330.0
     CITY_WALL_X = 68.0
     PLAYER_X = 114.0
-    RIGHT_TARGET_X = 588.0
 
     # Player Paddle & Vertical Dash Constants
     PADDLE_WIDTH = 16
@@ -181,10 +185,11 @@ class Stage05Pong(BaseStage):
 
     # Dual Vitality Bars
     HERO_MAX_HP = 4
+    HERO_INVULN_TIME = 1.05
     CITY_MAX_HP = 5
 
-    # Step 1 Practice Launcher Cadence
-    SERVE_DELAY = 1.05
+    # Hitstop Frames
+    HITSTOP_CRIT = 4
     HITSTOP_SMASH = 3
     HITSTOP_NORMAL = 1
 
@@ -204,6 +209,7 @@ class Stage05Pong(BaseStage):
         self.player_y = (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5
         self.player_vy = 0.0
         self.hero_hp = self.HERO_MAX_HP
+        self.hero_invuln_timer = 0.0
         self.city_hp = self.CITY_MAX_HP
         self.city_flash_timer = 0.0
         self.is_dead = False
@@ -222,13 +228,16 @@ class Stage05Pong(BaseStage):
         self.smash_timer = 0.0
         self.smash_cooldown_timer = 0.0
 
-        # Active Orbs & Practice Target (Step 1)
+        # Shadow Dragon Boss & Active Projectiles
+        self.dragon = ShadowDragon(self.ARENA_TOP, self.ARENA_BOTTOM)
         self.orbs: list[PongOrb] = []
-        self.serve_timer = 0.6
-        self.target_y = (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5
-        self.target_flash_timer = 0.0
+        self.shadow_bolts: list[ShadowBolt] = []
+
+        # Combat Counters
         self.deflect_count = 0
         self.smash_count = 0
+        self.head_crit_count = 0
+        self.body_goal_count = 0
 
         # Visual Juice
         self.shake = ScreenShake()
@@ -236,15 +245,16 @@ class Stage05Pong(BaseStage):
         self.callouts: list[FloatingCallout] = []
         self.hitstop = 0
         self.anim_time = 0.0
-        self.stars = [(random.randint(80, INTERNAL_WIDTH - 20), random.randint(58, 175)) for _ in range(28)]
+        self.stars = [(random.randint(80, INTERNAL_WIDTH - 60), random.randint(58, 175)) for _ in range(28)]
 
         self._reset_stage()
 
     def _reset_stage(self):
-        """Resets Stage 5 arena, dual vitality bars, and serves a fresh opening orb."""
+        """Resets Stage 5 arena, dual vitality bars, Shadow Dragon, and projectiles."""
         self.player_y = (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5
         self.player_vy = 0.0
         self.hero_hp = self.HERO_MAX_HP
+        self.hero_invuln_timer = 0.0
         self.city_hp = self.CITY_MAX_HP
         self.city_flash_timer = 0.0
         self.is_dead = False
@@ -260,12 +270,14 @@ class Stage05Pong(BaseStage):
         self.smash_timer = 0.0
         self.smash_cooldown_timer = 0.0
 
+        self.dragon.reset()
         self.orbs.clear()
+        self.shadow_bolts.clear()
         self.callouts.clear()
-        self.serve_timer = 0.55
-        self.target_flash_timer = 0.0
         self.deflect_count = 0
         self.smash_count = 0
+        self.head_crit_count = 0
+        self.body_goal_count = 0
         self.hitstop = 0
 
     def enter(self, previous_stage_id: str | None = None):
@@ -317,8 +329,8 @@ class Stage05Pong(BaseStage):
 
         if self.city_flash_timer > 0:
             self.city_flash_timer -= dt
-        if self.target_flash_timer > 0:
-            self.target_flash_timer -= dt
+        if self.hero_invuln_timer > 0:
+            self.hero_invuln_timer -= dt
 
         # Update floating callouts
         alive_callouts: list[FloatingCallout] = []
@@ -329,24 +341,32 @@ class Stage05Pong(BaseStage):
                 alive_callouts.append(c)
         self.callouts = alive_callouts
 
-        if self.is_dead:
+        if self.is_dead or self.dragon.is_defeated:
             return
 
         # 1. Update Vertical Defender Movement, Dash & Super Smash
         self._update_player(dt)
 
-        # 2. Step 1 Practice Launcher (replaced by Boss Shadow Dragon in Step 2)
-        self._update_practice_launcher(dt)
+        # 2. Update Shadow Dragon Boss AI & Projectile Spawning
+        spawn_kind, mx, my, m_angle = self.dragon.update(dt, self.player_y, self.orbs, self.particles)
+        if spawn_kind == "orb":
+            self.orbs.append(PongOrb(mx, my, m_angle))
+            self.particles.burst(mx, my, count=10, color=COLOR_ORANGE, speed=95.0, size=2.5)
+        elif spawn_kind == "bolt":
+            self.shadow_bolts.append(ShadowBolt(mx, my, m_angle))
+            self.particles.burst(mx, my, count=10, color=COLOR_PURPLE, speed=95.0, size=2.5)
 
-        # 3. Update Pong Orbs, Paddle Deflections & City Barrier Impacts
+        # 3. Update Deflectable Pong Orbs (Player Paddle, Dragon Head Rally/Crit, Body Goal, City Shield)
         self._update_orbs(dt)
+
+        # 4. Update Hazardous Shadow Bolts (Must be dodged -> damages Hero HP on contact!)
+        self._update_shadow_bolts(dt)
 
     def _update_player(self, dt: float):
         """Processes vertical movement, vertical dash, and timed Super Smash."""
         held = self.input_manager.current_keys
         pressed = self.input_manager.just_pressed_keys
 
-        # Vertical input (Arrows or W/S)
         move_y = 0
         if pygame.K_UP in held or pygame.K_w in held:
             move_y -= 1
@@ -365,20 +385,17 @@ class Stage05Pong(BaseStage):
             or pygame.K_j in pressed
         )
 
-        # Cooldowns
         if self.dash_cooldown_timer > 0:
             self.dash_cooldown_timer -= dt
         if self.smash_cooldown_timer > 0:
             self.smash_cooldown_timer -= dt
 
-        # Initiate Vertical Dash
         if dash_pressed and not self.is_dashing and self.dash_cooldown_timer <= 0 and move_y != 0:
             self.is_dashing = True
             self.dash_dir = move_y
             self.dash_timer = self.DASH_DURATION
             self.particles.burst(self.PLAYER_X, self.player_y, count=7, color=COLOR_CYAN, speed=85.0, size=2.5)
 
-        # Update Vertical Position
         if self.is_dashing:
             self.dash_timer -= dt
             self.player_vy = self.dash_dir * self.DASH_SPEED
@@ -396,7 +413,6 @@ class Stage05Pong(BaseStage):
 
         self.player_y += self.player_vy * dt
 
-        # Clamp paddle cleanly inside top/bottom rails
         half_h = self.PADDLE_HEIGHT * 0.5
         min_y = self.ARENA_TOP + half_h + 2.0
         max_y = self.ARENA_BOTTOM - half_h - 2.0
@@ -407,7 +423,6 @@ class Stage05Pong(BaseStage):
             self.player_y = max_y
             self.is_dashing = False
 
-        # Fade dash afterimages
         alive_imgs: list[VerticalAfterimage] = []
         for img in self.afterimages:
             img.timer -= dt
@@ -415,7 +430,6 @@ class Stage05Pong(BaseStage):
                 alive_imgs.append(img)
         self.afterimages = alive_imgs
 
-        # Initiate & Update Super Smash Timing Window
         if smash_pressed and not self.is_smashing and self.smash_cooldown_timer <= 0:
             self.is_smashing = True
             self.smash_timer = self.SMASH_WINDOW
@@ -427,42 +441,23 @@ class Stage05Pong(BaseStage):
                 self.is_smashing = False
                 self.smash_cooldown_timer = self.SMASH_COOLDOWN
 
-    def _update_practice_launcher(self, dt: float):
-        """Step 1 moving practice target on the right serving angled & banked Pong orbs."""
-        center_y = (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5
-        self.target_y = center_y + math.sin(self.anim_time * 1.45) * 90.0
-
-        if len(self.orbs) == 0:
-            self.serve_timer -= dt
-            if self.serve_timer <= 0:
-                self._serve_practice_orb()
-
-    def _serve_practice_orb(self):
-        """Fires a practice deflectable orb at a challenging Pong angle (including bank shots)."""
-        # Choose challenging leftward angle between -48 deg and +48 deg around pi (left)
-        deg = random.choice([-44.0, -32.0, -18.0, 0.0, 18.0, 32.0, 44.0])
-        angle_rad = math.pi + math.radians(deg)
-        orb = PongOrb(self.RIGHT_TARGET_X - 18.0, self.target_y, angle_rad)
-        self.orbs.append(orb)
-        self.particles.burst(self.RIGHT_TARGET_X - 18.0, self.target_y, count=10, color=COLOR_ORANGE, speed=95.0, size=2.5)
-
     def _update_orbs(self, dt: float):
-        """Updates all active Pong orbs, checking paddle deflection, Super Smash, right target, and City impact."""
+        """Resolves Pong orb collisions against Hero paddle, Dragon Head paddle, Dragon Body, and City."""
         paddle_rect = self.get_paddle_rect()
         smash_rect = self.get_smash_rect()
+        dragon_head_rect = self.dragon.get_head_rect()
 
         alive_orbs: list[PongOrb] = []
         for orb in self.orbs:
             orb.update(dt, self.ARENA_TOP, self.ARENA_BOTTOM, self.particles)
             orb_rect = orb.get_rect()
 
-            # 1. Check Paddle / Super Smash Deflection (only on incoming leftward orbs)
+            # 1. Hero Paddle / Super Smash Deflection (incoming leftward orbs)
             if orb.vx < 0:
                 hit_smash = self.is_smashing and orb_rect.colliderect(smash_rect)
                 hit_paddle = orb_rect.colliderect(paddle_rect)
 
                 if hit_smash or hit_paddle:
-                    # Compute authentic Pong bounce angle from vertical impact offset [-1.0 .. +1.0]
                     offset_norm = (orb.y - self.player_y) / (self.PADDLE_HEIGHT * 0.5)
                     offset_norm = max(-1.0, min(1.0, offset_norm))
                     out_angle = offset_norm * self.MAX_BOUNCE_ANGLE_RAD
@@ -474,38 +469,122 @@ class Stage05Pong(BaseStage):
                     if hit_smash:
                         self.smash_count += 1
                         self.hitstop = self.HITSTOP_SMASH
-                        self.shake.trigger(duration=0.18, magnitude=4.5)
+                        self.shake.trigger(duration=0.16, magnitude=4.2)
                         self.particles.burst(orb.x, orb.y, count=22, color=COLOR_GOLD, speed=175.0, size=3.5)
-                        self.particles.burst(orb.x, orb.y, count=12, color=COLOR_WHITE, speed=130.0, size=2.5)
-                        self.callouts.append(FloatingCallout(orb.x + 26, orb.y - 18, "★ SUPER SMASH! (2x) ★", COLOR_GOLD, 0.80))
+                        self.particles.burst(orb.x, orb.y, count=10, color=COLOR_WHITE, speed=130.0, size=2.5)
+                        self.callouts.append(FloatingCallout(orb.x + 28, orb.y - 18, "★ SUPER SMASH! ★", COLOR_GOLD, 0.75))
                     else:
                         self.hitstop = self.HITSTOP_NORMAL
-                        self.shake.trigger(duration=0.08, magnitude=2.0)
+                        self.shake.trigger(duration=0.07, magnitude=2.0)
                         self.particles.burst(orb.x, orb.y, count=10, color=COLOR_CYAN, speed=115.0, size=2.5)
 
-            # 2. Check Impact on Right Practice Target / Wall (Step 1)
-            if orb.vx > 0 and orb.x + orb.RADIUS >= self.RIGHT_TARGET_X:
+            # 2. Dragon Head Paddle Interaction (Rightward reflected orbs)
+            if orb.vx > 0 and orb_rect.colliderect(dragon_head_rect):
+                if orb.is_super_smashed:
+                    # CRITICAL HIT ON DRAGON'S HEAD (-3 HP)!
+                    orb.is_destroyed = True
+                    self.head_crit_count += 1
+                    is_lethal = self.dragon.take_head_critical()
+                    self.hitstop = self.HITSTOP_CRIT
+                    self.shake.trigger(duration=0.28, magnitude=6.0)
+                    self.particles.burst(orb.x, orb.y, count=30, color=COLOR_GOLD, speed=195.0, size=3.5)
+                    self.particles.burst(orb.x, orb.y, count=18, color=COLOR_RED, speed=160.0, size=3.0)
+                    self.callouts.append(
+                        FloatingCallout(
+                            self.dragon.HEAD_X - 42,
+                            self.dragon.head_y - 24,
+                            f"★ CRÍTICO NA CABEÇA! -{ShadowDragon.HEAD_CRIT_DAMAGE} ★",
+                            COLOR_GOLD,
+                            0.95,
+                        )
+                    )
+                    if is_lethal:
+                        self._on_dragon_defeated()
+                        return
+                    continue
+                else:
+                    # Normal orb hits Dragon's Head -> Dragon bats it back in a Pong Rally!
+                    orb.x = self.dragon.HEAD_X - self.dragon.HEAD_WIDTH * 0.5 - orb.RADIUS - 2.0
+                    ret_angle = self.dragon.compute_head_deflection_angle(orb.y)
+                    orb.deflect_left(ret_angle)
+                    self.hitstop = self.HITSTOP_NORMAL
+                    self.shake.trigger(duration=0.09, magnitude=2.5)
+                    self.particles.burst(orb.x, orb.y, count=12, color=COLOR_PURPLE, speed=125.0, size=2.5)
+                    self.callouts.append(FloatingCallout(self.dragon.HEAD_X - 38, orb.y - 16, "REBATE!", COLOR_PURPLE, 0.55))
+
+            # 3. Goal Past Dragon's Head into the Looming Dragon Body (-1 HP)!
+            if orb.vx > 0 and orb.x + orb.RADIUS >= self.dragon.BODY_GOAL_X:
                 orb.is_destroyed = True
-                self.target_flash_timer = 0.16
-                self.shake.trigger(duration=0.14 if orb.is_super_smashed else 0.08, magnitude=4.0 if orb.is_super_smashed else 2.0)
-                col = COLOR_GOLD if orb.is_super_smashed else COLOR_CYAN
-                self.particles.burst(self.RIGHT_TARGET_X - 4, orb.y, count=18 if orb.is_super_smashed else 10, color=col, speed=145.0, size=3.0)
-                dmg_lbl = f"-{orb.damage} SMASH!" if orb.is_super_smashed else f"-{orb.damage} DANO"
-                self.callouts.append(FloatingCallout(self.RIGHT_TARGET_X - 44, orb.y - 12, dmg_lbl, col, 0.70))
-                self.serve_timer = self.SERVE_DELAY
+                self.body_goal_count += 1
+                is_lethal = self.dragon.take_body_goal()
+                self.hitstop = 2
+                self.shake.trigger(duration=0.16, magnitude=4.0)
+                self.particles.burst(self.dragon.BODY_GOAL_X - 4, orb.y, count=18, color=COLOR_ORANGE, speed=150.0, size=3.0)
+                self.particles.burst(self.dragon.BODY_GOAL_X - 4, orb.y, count=10, color=COLOR_PURPLE, speed=120.0, size=2.5)
+                self.callouts.append(
+                    FloatingCallout(
+                        self.dragon.BODY_GOAL_X - 54,
+                        orb.y - 14,
+                        f"GOL NO CORPO! -{ShadowDragon.BODY_GOAL_DAMAGE}",
+                        COLOR_CYAN,
+                        0.75,
+                    )
+                )
+                if is_lethal:
+                    self._on_dragon_defeated()
+                    return
                 continue
 
-            # 3. Check Missed Orb Hitting the City Barrier behind the hero!
+            # 4. Missed Orb Hitting the City Barrier behind the Hero (-1 City Shield!)
             if orb.vx < 0 and orb.x - orb.RADIUS <= self.CITY_WALL_X:
                 orb.is_destroyed = True
                 self._damage_city(orb.y)
-                self.serve_timer = self.SERVE_DELAY
                 continue
 
             if not orb.is_destroyed:
                 alive_orbs.append(orb)
 
         self.orbs = alive_orbs
+
+    def _update_shadow_bolts(self, dt: float):
+        """Updates hazardous Shadow Bolts: damages Hero on contact; dissolves harmlessly on City shield."""
+        hero_rect = self.get_paddle_rect()
+        alive_bolts: list[ShadowBolt] = []
+
+        for bolt in self.shadow_bolts:
+            bolt.update(dt, self.ARENA_TOP, self.ARENA_BOTTOM, self.particles)
+            bolt_rect = bolt.get_rect()
+
+            # Contact with Hero -> Damages Hero HP!
+            if bolt_rect.colliderect(hero_rect):
+                if self.hero_invuln_timer <= 0:
+                    bolt.is_destroyed = True
+                    self._damage_hero()
+                    continue
+
+            # Passed safely behind Hero -> Dissipates harmlessly on City's light barrier!
+            if bolt.x <= self.CITY_WALL_X:
+                bolt.is_destroyed = True
+                self.particles.burst(self.CITY_WALL_X + 4, bolt.y, count=8, color=COLOR_PURPLE, speed=75.0, size=2.0)
+                continue
+
+            if not bolt.is_destroyed:
+                alive_bolts.append(bolt)
+
+        self.shadow_bolts = alive_bolts
+
+    def _damage_hero(self):
+        """Damages the Hero when struck by a corrupted Shadow Bolt."""
+        self.hero_hp = max(0, self.hero_hp - 1)
+        self.hero_invuln_timer = self.HERO_INVULN_TIME
+        self.shake.trigger(duration=0.24, magnitude=5.5)
+        self.particles.burst(self.PLAYER_X, self.player_y, count=18, color=COLOR_RED, speed=140.0, size=3.0)
+        self.particles.burst(self.PLAYER_X, self.player_y, count=10, color=COLOR_PURPLE, speed=110.0, size=2.5)
+        self.callouts.append(FloatingCallout(self.PLAYER_X + 26, self.player_y - 18, "-1 VIDA HERÓI!", COLOR_RED, 0.80))
+
+        if self.hero_hp <= 0:
+            self.is_dead = True
+            self.fail_reason = "O HERÓI SUCUMBIU ÀS LANÇAS SOMBRIAS!"
 
     def _damage_city(self, impact_y: float):
         """Damages the protected village barrier when a deflectable orb slips past the hero."""
@@ -514,11 +593,20 @@ class Stage05Pong(BaseStage):
         self.shake.trigger(duration=0.26, magnitude=6.0)
         self.particles.burst(self.CITY_WALL_X, impact_y, count=22, color=COLOR_RED, speed=150.0, size=3.5)
         self.particles.burst(self.CITY_WALL_X, impact_y, count=10, color=COLOR_ORANGE, speed=110.0, size=2.5)
-        self.callouts.append(FloatingCallout(self.CITY_WALL_X + 42, impact_y - 12, "-1 ESCUDO CIDADE!", COLOR_RED, 0.85))
+        self.callouts.append(FloatingCallout(self.CITY_WALL_X + 44, impact_y - 12, "-1 ESCUDO CIDADE!", COLOR_RED, 0.85))
 
         if self.city_hp <= 0:
             self.is_dead = True
             self.fail_reason = "A CIDADE FOI DESTRUÍDA PELAS CHAMAS!"
+
+    def _on_dragon_defeated(self):
+        """Triggers dramatic Shadow Dragon defeat burst (5th Cosmic Seal reward arrives in Step 4)."""
+        self.orbs.clear()
+        self.shadow_bolts.clear()
+        self.shake.trigger(duration=0.45, magnitude=7.5)
+        self.particles.burst(self.dragon.HEAD_X, self.dragon.head_y, count=42, color=COLOR_PURPLE, speed=220.0, size=4.0)
+        self.particles.burst(self.dragon.HEAD_X, self.dragon.head_y, count=30, color=COLOR_GOLD, speed=180.0, size=3.5)
+        self.particles.burst(self.dragon.BODY_GOAL_X - 10, (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5, count=28, color=COLOR_RED, speed=195.0, size=3.5)
 
     def draw(self, surface: pygame.Surface):
         off_x, off_y = self.shake.get_offset()
@@ -532,26 +620,31 @@ class Stage05Pong(BaseStage):
         # 3. Bankable Top & Bottom Wind Rails
         self._draw_arena_rails(surface, off_x, off_y)
 
-        # 4. Step 1 Practice Target Pillar (Right Side)
-        self._draw_practice_target(surface, off_x, off_y)
+        # 4. Colossal Shadow Dragon (Body Goal Zone, Wings, Neck & Head Paddle!)
+        self.dragon.draw(surface, off_x, off_y)
 
-        # 5. Hero Vertical Defender (Paddle + Smash Arc + Afterimages)
-        self._draw_player(surface, off_x, off_y)
+        # 5. Hero Vertical Defender (blinks during invulnerability)
+        if self.hero_invuln_timer <= 0 or int(pygame.time.get_ticks() / 65) % 2 == 0:
+            self._draw_player(surface, off_x, off_y)
 
-        # 6. Pong Orbs & Particles
+        # 6. Deflectable Orbs, Corrupted Shadow Bolts & Particles
         for orb in self.orbs:
             orb.draw(surface)
+        for bolt in self.shadow_bolts:
+            bolt.draw(surface)
         self.particles.draw(surface, off_x, off_y)
 
         # 7. Floating Combat Callouts
         for c in self.callouts:
             TextRenderer.draw_text(surface, c.text, int(c.x + off_x), int(c.y + off_y), size=13, color=c.color, align="center")
 
-        # 8. Dual Vitality HUD & Bottom Controls
+        # 8. Dual Vitality HUD, Boss HP Bar & Controls Bar
         self._draw_hud(surface)
 
-        # 9. Game Over Overlay
-        if self.is_dead:
+        # 9. Interim Victory / Game Over Overlays
+        if self.dragon.is_defeated:
+            self._draw_boss_defeated_overlay(surface)
+        elif self.is_dead:
             self._draw_game_over(surface)
 
     def _draw_background(self, surface: pygame.Surface, off_x: int, off_y: int):
@@ -559,12 +652,10 @@ class Stage05Pong(BaseStage):
         surface.fill(self.COLOR_SKY_TOP)
         pygame.draw.rect(surface, self.COLOR_SKY_HORIZON, (0, 175, INTERNAL_WIDTH, INTERNAL_HEIGHT - 175))
 
-        # Twinkling stars
         for idx, (sx, sy) in enumerate(self.stars):
             col = COLOR_WHITE if (idx + int(self.anim_time * 3)) % 5 == 0 else (120, 145, 170)
             surface.set_at((sx, sy), col)
 
-        # Distant rolling forest hill silhouettes
         far_pts = [
             (0, INTERNAL_HEIGHT),
             (0, 260),
@@ -587,7 +678,7 @@ class Stage05Pong(BaseStage):
         ]
         pygame.draw.polygon(surface, self.COLOR_HILL_NEAR, near_pts)
 
-        # Subtle center Pong divider line on the hill
+        # Subtle center Pong divider line
         center_x = INTERNAL_WIDTH // 2 + off_x
         for dy in range(int(self.ARENA_TOP) + 8, int(self.ARENA_BOTTOM) - 6, 16):
             pygame.draw.line(surface, (42, 62, 68), (center_x, dy), (center_x, dy + 8), 2)
@@ -598,7 +689,6 @@ class Stage05Pong(BaseStage):
         top_y = int(self.ARENA_TOP + off_y)
         bot_y = int(self.ARENA_BOTTOM + off_y)
 
-        # Village backdrop houses & watchtowers (x = 0..wall_x)
         buildings = [
             (6, 110, 28, 215),
             (32, 155, 24, 170),
@@ -608,14 +698,12 @@ class Stage05Pong(BaseStage):
             rect = pygame.Rect(bx + off_x, by + off_y, bw, min(bh, bot_y - by))
             pygame.draw.rect(surface, self.COLOR_CITY_TOWER, rect)
             pygame.draw.polygon(surface, self.COLOR_CITY_ROOF, [(rect.left - 3, rect.top), (rect.centerx, rect.top - 16), (rect.right + 3, rect.top)])
-            # Warm lit village windows
             for wy in range(rect.top + 14, rect.bottom - 16, 22):
                 win_col = COLOR_RED if self.city_flash_timer > 0 else COLOR_GOLD
                 pygame.draw.rect(surface, win_col, (rect.left + 6, wy, 5, 8))
                 if bw > 26:
                     pygame.draw.rect(surface, win_col, (rect.right - 11, wy, 5, 8))
 
-        # Glowing Magical City Shield Line
         shield_col = COLOR_RED if self.city_flash_timer > 0 else COLOR_CYAN
         glow_w = 10
         glow_surf = pygame.Surface((glow_w, bot_y - top_y), pygame.SRCALPHA)
@@ -628,24 +716,13 @@ class Stage05Pong(BaseStage):
         """Renders upper and lower Pong rebound rails framing the Forest Hill battleground."""
         top_y = int(self.ARENA_TOP + off_y)
         bot_y = int(self.ARENA_BOTTOM + off_y)
-        pygame.draw.line(surface, self.COLOR_RAIL, (int(self.CITY_WALL_X), top_y), (INTERNAL_WIDTH - 12, top_y), 3)
-        pygame.draw.line(surface, COLOR_WHITE, (int(self.CITY_WALL_X), top_y), (INTERNAL_WIDTH - 12, top_y), 1)
-        pygame.draw.line(surface, self.COLOR_RAIL, (int(self.CITY_WALL_X), bot_y), (INTERNAL_WIDTH - 12, bot_y), 3)
-        pygame.draw.line(surface, COLOR_WHITE, (int(self.CITY_WALL_X), bot_y), (INTERNAL_WIDTH - 12, bot_y), 1)
-
-    def _draw_practice_target(self, surface: pygame.Surface, off_x: int, off_y: int):
-        """Renders the Step 1 moving runic target on the right (replaced by Shadow Dragon in Step 2)."""
-        tx = int(self.RIGHT_TARGET_X + off_x)
-        ty = int(self.target_y + off_y)
-        col = COLOR_WHITE if self.target_flash_timer > 0 else COLOR_PURPLE
-        pygame.draw.rect(surface, col, (tx - 6, ty - 34, 14, 68), border_radius=4)
-        pygame.draw.rect(surface, COLOR_GOLD, (tx - 6, ty - 34, 14, 68), width=2, border_radius=4)
-        pygame.draw.circle(surface, COLOR_ORANGE, (tx - 2, ty), 5)
-        TextRenderer.draw_text(surface, "ALVO", tx, ty - 48, size=10, color=COLOR_LIGHT_GRAY, align="center")
+        pygame.draw.line(surface, self.COLOR_RAIL, (int(self.CITY_WALL_X), top_y), (int(self.dragon.BODY_GOAL_X), top_y), 3)
+        pygame.draw.line(surface, COLOR_WHITE, (int(self.CITY_WALL_X), top_y), (int(self.dragon.BODY_GOAL_X), top_y), 1)
+        pygame.draw.line(surface, self.COLOR_RAIL, (int(self.CITY_WALL_X), bot_y), (int(self.dragon.BODY_GOAL_X), bot_y), 3)
+        pygame.draw.line(surface, COLOR_WHITE, (int(self.CITY_WALL_X), bot_y), (int(self.dragon.BODY_GOAL_X), bot_y), 1)
 
     def _draw_player(self, surface: pygame.Surface, off_x: int, off_y: int):
         """Renders the vertical defender paddle, hero sprite, dash trail, and Super Smash arc."""
-        # 1. Vertical Dash Afterimages
         for img in self.afterimages:
             alpha = int(145 * (img.timer / img.max_timer))
             ghost = pygame.Surface((self.PADDLE_WIDTH, self.PADDLE_HEIGHT), pygame.SRCALPHA)
@@ -656,7 +733,6 @@ class Stage05Pong(BaseStage):
         py = int(self.player_y + off_y)
         paddle = self.get_paddle_rect().move(off_x, off_y)
 
-        # 2. Luminous Sealing Sword Energy Paddle (exact deflection hitbox!)
         guard_col = COLOR_GOLD if self.is_smashing else COLOR_CYAN
         aura = pygame.Surface((paddle.width + 10, paddle.height + 10), pygame.SRCALPHA)
         pygame.draw.rect(aura, (*guard_col, 70), (0, 0, paddle.width + 10, paddle.height + 10), border_radius=6)
@@ -664,15 +740,12 @@ class Stage05Pong(BaseStage):
 
         pygame.draw.rect(surface, (24, 46, 72), paddle, border_radius=4)
         pygame.draw.rect(surface, guard_col, paddle, width=2, border_radius=4)
-        # Bright blade edge on right side of paddle
         pygame.draw.line(surface, COLOR_WHITE, (paddle.right - 2, paddle.top + 4), (paddle.right - 2, paddle.bottom - 4), 2)
 
-        # 3. Hero Crest inside the defense paddle
         pygame.draw.circle(surface, COLOR_BLUE, (px - 2, py), 6)
         pygame.draw.circle(surface, (235, 205, 175), (px - 2, py - 7), 4)
         pygame.draw.circle(surface, COLOR_WHITE, (px, py - 7), 1)
 
-        # 4. Blazing Golden Super Smash Arc when active
         if self.is_smashing:
             smash_r = self.get_smash_rect().move(off_x, off_y)
             arc_surf = pygame.Surface((smash_r.width, smash_r.height), pygame.SRCALPHA)
@@ -682,56 +755,79 @@ class Stage05Pong(BaseStage):
             surface.blit(arc_surf, smash_r.topleft)
 
     def _draw_hud(self, surface: pygame.Surface):
-        """Draws Dual Vitality Bars (Hero HP & City Shield), Practice Counters, and Controls Bar."""
-        # Top-Left: Dual Vitality Panel (Hero HP + City Integrity Shield)
+        """Draws Dual Vitality Bars (Hero HP & City Shield), Shadow Dragon HP Bar, and Controls."""
+        # Top-Left: Dual Vitality Panel
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(12, 6, 252, 42),
+            pygame.Rect(12, 6, 210, 40),
             bg_color=(16, 22, 32),
             border_color=COLOR_CYAN,
             border_width=1,
         )
-
-        # Row 1: Hero HP
-        TextRenderer.draw_text(surface, "HERÓI", 20, 11, size=11, color=COLOR_PINK)
+        TextRenderer.draw_text(surface, "HERÓI", 18, 10, size=11, color=COLOR_PINK)
         for i in range(self.HERO_MAX_HP):
-            sx = 74 + i * 18
+            sx = 72 + i * 18
             filled = i < self.hero_hp
             col = COLOR_RED if filled else (42, 28, 38)
-            pygame.draw.rect(surface, col, (sx, 11, 14, 10), border_radius=2)
-            pygame.draw.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (sx, 11, 14, 10), width=1, border_radius=2)
+            pygame.draw.rect(surface, col, (sx, 10, 14, 10), border_radius=2)
+            pygame.draw.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (sx, 10, 14, 10), width=1, border_radius=2)
 
-        # Row 2: City Shield Integrity
-        TextRenderer.draw_text(surface, "CIDADE", 20, 28, size=11, color=COLOR_CYAN)
+        TextRenderer.draw_text(surface, "CIDADE", 18, 26, size=11, color=COLOR_CYAN)
         for i in range(self.CITY_MAX_HP):
-            sx = 74 + i * 18
+            sx = 72 + i * 18
             filled = i < self.city_hp
             col = COLOR_CYAN if filled else (26, 38, 46)
-            pygame.draw.rect(surface, col, (sx, 28, 14, 10), border_radius=2)
-            pygame.draw.rect(surface, COLOR_WHITE if filled else COLOR_DARK_GRAY, (sx, 28, 14, 10), width=1, border_radius=2)
+            pygame.draw.rect(surface, col, (sx, 26, 14, 10), border_radius=2)
+            pygame.draw.rect(surface, COLOR_WHITE if filled else COLOR_DARK_GRAY, (sx, 26, 14, 10), width=1, border_radius=2)
 
-        # Top-Right: Stage Title & Pong Practice Telemetry
+        # Top-Center Compact Legend (Orange = Rebater | Purple = Desviar)
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(INTERNAL_WIDTH - 242, 6, 230, 42),
-            bg_color=(16, 22, 32),
-            border_color=COLOR_GOLD,
+            pygame.Rect(230, 6, 144, 40),
+            bg_color=(16, 20, 30),
+            border_color=(52, 68, 86),
             border_width=1,
         )
-        TextRenderer.draw_text(surface, "STAGE 5: COLINA DA FLORESTA", INTERNAL_WIDTH - 127, 11, size=12, color=COLOR_GOLD, align="center")
-        stats = f"Rebates: {self.deflect_count}   |   Smashes: {self.smash_count}"
-        TextRenderer.draw_text(surface, stats, INTERNAL_WIDTH - 127, 29, size=12, color=COLOR_CYAN, align="center")
+        pygame.draw.circle(surface, COLOR_ORANGE, (242, 16), 4)
+        TextRenderer.draw_text(surface, "Orbe: REBATER", 252, 11, size=10, color=COLOR_GOLD)
+        pygame.draw.circle(surface, COLOR_PURPLE, (242, 32), 4)
+        TextRenderer.draw_text(surface, "Lança: DESVIAR", 252, 27, size=10, color=COLOR_PINK)
+
+        # Top-Right: Shadow Dragon Boss HP Bar
+        self.dragon.draw_boss_hud(surface)
 
         # Bottom Controls Bar
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect((INTERNAL_WIDTH - 596) // 2, INTERNAL_HEIGHT - 22, 596, 19),
+            pygame.Rect((INTERNAL_WIDTH - 600) // 2, INTERNAL_HEIGHT - 22, 600, 19),
             bg_color=(14, 20, 28),
             border_color=(50, 75, 90),
             border_width=1,
         )
-        hint = "[▲/▼ ou W/S] Mover   [X / ESPAÇO] Super Smash (2x)   [Z / A / SHIFT] Dash Vertical   [R] Reset   [ESC] Menu"
+        hint = "[▲/▼] Mover  [X/ESPAÇO] Super Smash (Crítico na Cabeça!)  [Z/SHIFT] Dash  [R] Reset  [ESC] Menu"
         TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 17, size=11, color=COLOR_LIGHT_GRAY, align="center")
+
+    def _draw_boss_defeated_overlay(self, surface: pygame.Surface):
+        """Interim Step 2 victory screen upon defeating the Shadow Dragon."""
+        overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((12, 18, 26, 175))
+        surface.blit(overlay, (0, 0))
+
+        box_w = 450
+        box_h = 114
+        box_x = (INTERNAL_WIDTH - box_w) // 2
+        box_y = (INTERNAL_HEIGHT - box_h) // 2
+        TextRenderer.draw_panel(
+            surface,
+            pygame.Rect(box_x, box_y, box_w, box_h),
+            bg_color=(18, 26, 38),
+            border_color=COLOR_GOLD,
+            border_width=2,
+        )
+        TextRenderer.draw_text(surface, "★ DRAGÃO DAS SOMBRAS DERROTADO! ★", INTERNAL_WIDTH // 2, box_y + 16, size=18, color=COLOR_GOLD, align="center")
+        summary = f"Críticos na Cabeça: {self.head_crit_count}   |   Gols no Corpo: {self.body_goal_count}   |   Cidade: {self.city_hp}/{self.CITY_MAX_HP}"
+        TextRenderer.draw_text(surface, summary, INTERNAL_WIDTH // 2, box_y + 46, size=12, color=COLOR_CYAN, align="center")
+        TextRenderer.draw_text(surface, "[R] Revanche   |   [ESC] Voltar ao Santuário", INTERNAL_WIDTH // 2, box_y + 78, size=14, color=COLOR_WHITE, align="center")
 
     def _draw_game_over(self, surface: pygame.Surface):
         """Renders Game Over overlay if the City falls or Hero is defeated."""
