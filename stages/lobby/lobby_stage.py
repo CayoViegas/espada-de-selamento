@@ -153,7 +153,14 @@ class LobbyStage(BaseStage):
             else:
                 self.player_x, self.player_y = 210.0, 135.0
         elif previous_stage_id == "stage_04":
-            self.player_x, self.player_y = 320.0, 135.0
+            if self.game_state.flags.pop("stage_04_secret_warp", False):
+                # Arrived via the cracked wall secret rift -> place right beside Secret 1 pedestal
+                self.player_x, self.player_y = 320.0, 230.0
+                self.facing = (0, 1)
+                self.particles.burst(self.player_x, self.player_y, count=24, color=COLOR_PURPLE, speed=90.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_GOLD, speed=65.0, size=2.5)
+            else:
+                self.player_x, self.player_y = 320.0, 135.0
         elif previous_stage_id == "secret_02":
             self.player_x, self.player_y = 480.0, 200.0
 

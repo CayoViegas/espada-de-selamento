@@ -31,7 +31,8 @@ TILE_EMPTY = 0
 TILE_SOLID = 1
 TILE_ONE_WAY = 2
 TILE_SPIKE = 3
-TILE_BOSS_GATE = 4  # Open doorway until boss fight locks it in Step 4
+TILE_BOSS_GATE = 4   # Open doorway until boss fight locks it
+TILE_SECRET_WALL = 5 # Cracked Castlevania stone wall breakable by sword slashes
 
 
 @dataclass
@@ -80,6 +81,11 @@ class CitadelLevelData:
     boss_trigger_rect: pygame.Rect
     boss_gate_rect: pygame.Rect
     boss_camera_origin: tuple[float, float]
+    fourth_seal_pos: tuple[float, float]
+    secret_wall_rect: pygame.Rect
+    secret_wall_tiles: list[tuple[int, int]]
+    secret_alcove_bounds: tuple[int, int, int, int]  # (c1, r1, c2, r2) hidden on minimap until found
+    secret_portal_rect: pygame.Rect
     dummy_spawns: list[tuple[float, float]]
     knight_spawns: list[tuple[float, float]]
     wisp_spawns: list[tuple[float, float, float, float]]
@@ -154,6 +160,10 @@ def build_citadel_level() -> CitadelLevelData:
     # Landing deck at top of Bell Tower
     _set_rect(grid, 26, 12, 34, 12, TILE_ONE_WAY)
     _set_rect(grid, 28, 10, 32, 10, TILE_ONE_WAY)
+
+    # Classic Castlevania Hidden Secret Chamber behind cracked left wall of Bell Tower top
+    _set_rect(grid, 16, 7, 24, 11, TILE_EMPTY)
+    _set_rect(grid, 25, 8, 25, 11, TILE_SECRET_WALL)
 
     # -------------------------------------------------------------------------
     # ZONE 3: VILLAGE ROOFTOPS — UPPER ROUTE (Cols 35..74, Rows 2..15)
@@ -287,6 +297,7 @@ def build_citadel_level() -> CitadelLevelData:
     zones = [
         ZoneLabel("PÁTIO DA ENTRADA", pygame.Rect(2 * TILE_SIZE, 23 * TILE_SIZE, 24 * TILE_SIZE, 11 * TILE_SIZE)),
         ZoneLabel("TORRE DO CAMPANÁRIO", pygame.Rect(26 * TILE_SIZE, 5 * TILE_SIZE, 9 * TILE_SIZE, 29 * TILE_SIZE)),
+        ZoneLabel("CÂMARA SECRETA", pygame.Rect(16 * TILE_SIZE, 7 * TILE_SIZE, 9 * TILE_SIZE, 5 * TILE_SIZE)),
         ZoneLabel("TELHADOS DA VILA", pygame.Rect(35 * TILE_SIZE, 2 * TILE_SIZE, 40 * TILE_SIZE, 15 * TILE_SIZE)),
         ZoneLabel("SALÃO DOS ESQUECIDOS", pygame.Rect(35 * TILE_SIZE, 18 * TILE_SIZE, 40 * TILE_SIZE, 8 * TILE_SIZE)),
         ZoneLabel("CATACUMBAS", pygame.Rect(35 * TILE_SIZE, 27 * TILE_SIZE, 40 * TILE_SIZE, 7 * TILE_SIZE)),
@@ -301,6 +312,13 @@ def build_citadel_level() -> CitadelLevelData:
     boss_trigger_rect = pygame.Rect(88 * TILE_SIZE, 19 * TILE_SIZE, 3 * TILE_SIZE, 13 * TILE_SIZE)
     boss_gate_rect = pygame.Rect(85 * TILE_SIZE, 21 * TILE_SIZE, TILE_SIZE, 5 * TILE_SIZE)
     boss_camera_origin = (float(85 * TILE_SIZE), float(18 * TILE_SIZE))
+    fourth_seal_pos = (float(98 * TILE_SIZE + TILE_SIZE // 2), float(32 * TILE_SIZE - 46))
+
+    # Breakable Castlevania Secret Wall & Secret Rift Portal (Bell Tower top left wall)
+    secret_wall_rect = pygame.Rect(25 * TILE_SIZE, 8 * TILE_SIZE, TILE_SIZE, 4 * TILE_SIZE)
+    secret_wall_tiles = [(25, r) for r in range(8, 12)]
+    secret_alcove_bounds = (16, 7, 25, 11)
+    secret_portal_rect = pygame.Rect(18 * TILE_SIZE - 6, 9 * TILE_SIZE + 8, 36, 64)
 
     # Boss Chamber now hosts CitadelWarden directly (no training dummy needed)
     dummy_spawns: list[tuple[float, float]] = []
@@ -345,6 +363,7 @@ def build_citadel_level() -> CitadelLevelData:
         (53 * TILE_SIZE + 12.0, float(30 * TILE_SIZE)),  # Catacombs mid platform
         (71 * TILE_SIZE + 12.0, float(34 * TILE_SIZE)),  # Catacombs east floor
         (83 * TILE_SIZE + 12.0, float(26 * TILE_SIZE)),  # Boss Antechamber pre-boss candle
+        (22 * TILE_SIZE + 12.0, float(12 * TILE_SIZE)),  # Secret Alcove healing candle
     ]
 
     return CitadelLevelData(
@@ -358,6 +377,11 @@ def build_citadel_level() -> CitadelLevelData:
         boss_trigger_rect=boss_trigger_rect,
         boss_gate_rect=boss_gate_rect,
         boss_camera_origin=boss_camera_origin,
+        fourth_seal_pos=fourth_seal_pos,
+        secret_wall_rect=secret_wall_rect,
+        secret_wall_tiles=secret_wall_tiles,
+        secret_alcove_bounds=secret_alcove_bounds,
+        secret_portal_rect=secret_portal_rect,
         dummy_spawns=dummy_spawns,
         knight_spawns=knight_spawns,
         wisp_spawns=wisp_spawns,

@@ -1,12 +1,12 @@
 """
 STAGE 4: Citadel of the Forgotten (Cidadela dos Esquecidos).
 Genre-Shifter: Mega Man X/Zero Mobility + Castlevania Gothic Action Platformer.
-Step 4: Locked 1v1 Boss Chamber & The Crimson Warden Duel:
-- Large multi-route 112x36 tile Gothic Citadel (2688x864 px) with 2D camera & 3 checkpoints.
-- SkeletonKnight, MedusaWisp, BoneTurret, breakable GothicCandles & bouncing HeartPickups.
-- Entering the Boss Chamber slams shut the iron portcullis gate, locks the 640x360 camera,
-  and begins a 1v1 duel against the Crimson Warden (Dash Cleave, Shockwave Slam, Blade Volley).
-- Defeating the Boss reopens the chamber (prepared for the Fourth Cosmic Seal in Step 5).
+Complete Stage Features:
+- Sprawling 112x36 tile Gothic Citadel (2688x864 px) with 2D camera, 3 checkpoints & mini-map.
+- Mega Man X/Zero mobility (Dash, Dash-Jump, Wall-Slide, Wall-Jump) + 3-Hit Sword Combo + Sonic Air Spin.
+- Classic Castlevania/Mega Man enemies (SkeletonKnight, MedusaWisp, BoneTurret) & breakable candles.
+- Locked 1v1 Boss Chamber duel against The Crimson Warden (Phase 2 Enrage + 3 telegraphed patterns).
+- Fourth Cosmic Seal reward, Victory Screen, and classic Castlevania breakable secret wall leading to Secret 1.
 """
 from dataclasses import dataclass
 import math
@@ -47,6 +47,7 @@ from stages.stage_04_castlevania.citadel_map import (
     TILE_ONE_WAY,
     TILE_SPIKE,
     TILE_BOSS_GATE,
+    TILE_SECRET_WALL,
     Checkpoint,
     CitadelLevelData,
     build_citadel_level,
@@ -164,6 +165,9 @@ class Stage04Castlevania(BaseStage):
     HITSTOP_NORMAL = 2
     HITSTOP_FINISHER = 4
 
+    SECRET_WALL_MAX_HP = 3
+    SEAL_PICKUP_RADIUS = 26.0
+
     # Gothic Citadel Palette
     COLOR_SKY_TOP = (14, 10, 24)
     COLOR_SKY_MID = (28, 16, 40)
@@ -214,6 +218,10 @@ class Stage04Castlevania(BaseStage):
         self.boss = CitadelWarden(BOSS_SPAWN_X, BOSS_FLOOR_Y, BOSS_ARENA_MIN_X, BOSS_ARENA_MAX_X)
         self.boss_gate_locked = False
         self.boss_defeated = False
+        self.seal_collected = False
+        self.secret_wall_hp = self.SECRET_WALL_MAX_HP
+        self.secret_wall_broken = False
+        self.secret_wall_flash = 0.0
         self.shake = ScreenShake()
         self.particles = ParticleEmitter()
         self.hitstop = 0
@@ -243,14 +251,24 @@ class Stage04Castlevania(BaseStage):
             self.boss.reset()
 
     def _build_minimap_surface(self) -> pygame.Surface:
-        """Pre-renders a 1px-per-tile architectural silhouette of the entire 112x36 Citadel."""
+        """Pre-renders a 1px-per-tile architectural silhouette (hiding secret chamber until broken)."""
         surf = pygame.Surface((MAP_COLS, MAP_ROWS))
         surf.fill((14, 12, 22))
+        sc1, sr1, sc2, sr2 = self.level.secret_alcove_bounds
 
         for r in range(MAP_ROWS):
             for c in range(MAP_COLS):
+                # Keep secret chamber disguised as solid stone on mini-map until discovered!
+                in_secret_alcove = (sc1 <= c <= sc2 and sr1 <= r <= sr2)
+                if in_secret_alcove:
+                    if not self.secret_wall_broken:
+                        surf.set_at((c, r), (48, 42, 64))
+                    else:
+                        surf.set_at((c, r), (118, 48, 165))
+                    continue
+
                 tile = self.level.grid[r][c]
-                if tile == TILE_SOLID:
+                if tile in (TILE_SOLID, TILE_SECRET_WALL):
                     surf.set_at((c, r), (48, 42, 64))
                 elif tile == TILE_ONE_WAY:
                     surf.set_at((c, r), (110, 80, 62))
@@ -267,12 +285,16 @@ class Stage04Castlevania(BaseStage):
         return surf
 
     def _reset_full_stage(self):
-        """Resets entire Stage 4 including checkpoints and boss back to the Entrance Courtyard."""
+        """Resets entire Stage 4 including checkpoints, boss, seal, and secret wall."""
         self.level = build_citadel_level()
-        self.minimap_base = self._build_minimap_surface()
         self.respawn_pos = self.level.spawn_pos
         self.active_checkpoint_name = "ENTRADA"
         self.boss_defeated = False
+        self.seal_collected = False
+        self.secret_wall_hp = self.SECRET_WALL_MAX_HP
+        self.secret_wall_broken = False
+        self.secret_wall_flash = 0.0
+        self.minimap_base = self._build_minimap_surface()
         self.boss.reset()
         self._respawn_at_checkpoint(announce=False)
         self.trigger_banner("CIDADELA DOS ESQUECIDOS — PÁTIO DA ENTRADA", COLOR_GOLD, duration=2.2)
@@ -323,12 +345,12 @@ class Stage04Castlevania(BaseStage):
             return
 
         if self.input_manager.just_pressed("RESET"):
-            # Shift+R resets entire map; plain R respawns swiftly at active Checkpoint!
+            # Shift+R or Reset from Victory restarts the full Citadel; plain R respawns at Checkpoint
             shift_held = (
                 pygame.K_LSHIFT in self.input_manager.current_keys
                 or pygame.K_RSHIFT in self.input_manager.current_keys
             )
-            if shift_held:
+            if shift_held or self.seal_collected:
                 self._reset_full_stage()
             else:
                 self._respawn_at_checkpoint(announce=True)
@@ -341,6 +363,9 @@ class Stage04Castlevania(BaseStage):
             if self.banner_timer <= 0:
                 self.banner_text = ""
 
+        if self.secret_wall_flash > 0:
+            self.secret_wall_flash -= dt
+
         # Hitstop frame freeze for crisp sword impact feel
         if self.hitstop > 0:
             self.hitstop -= 1
@@ -352,7 +377,7 @@ class Stage04Castlevania(BaseStage):
         if self.invulnerable_timer > 0:
             self.invulnerable_timer -= dt
 
-        if self.is_dead:
+        if self.is_dead or self.seal_collected:
             return
 
         # Freeze player briefly during the Boss's dramatic aerial drop-in intro
@@ -361,8 +386,13 @@ class Stage04Castlevania(BaseStage):
             self._update_camera(dt)
             return
 
-        # 1. Update Mega Man X/Zero Player Controller (include locked Boss Gate when sealed)
-        active_solids = self.level.solids + ([self.level.boss_gate_rect] if self.boss_gate_locked else [])
+        # 1. Update Mega Man X/Zero Player Controller (include sealed Boss Gate & unbroken Secret Wall)
+        active_solids = list(self.level.solids)
+        if self.boss_gate_locked:
+            active_solids.append(self.level.boss_gate_rect)
+        if not self.secret_wall_broken:
+            active_solids.append(self.level.secret_wall_rect)
+
         self.player.update(
             dt,
             self.input_manager,
@@ -377,9 +407,11 @@ class Stage04Castlevania(BaseStage):
         self._update_zones()
         self._check_boss_trigger()
 
-        # 3. Update World Enemies, Candles, Projectiles, Hearts & Boss 1v1 Combat
+        # 3. Update World Enemies, Candles, Projectiles, Hearts, Secret Wall & Boss Combat
         self._update_combat_targets(dt)
+        self._update_secret_wall_and_portal(dt)
         self._update_boss_combat(dt)
+        self._update_fourth_seal(dt)
 
         # 4. Update Floating Damage Popups
         alive_popups: list[FloatingPopup] = []
@@ -483,13 +515,98 @@ class Stage04Castlevania(BaseStage):
                 self.player.is_dashing = False
 
     def _on_boss_defeated(self, bx: float, by: float):
-        """Handles Boss defeat: explodes crimson/gold particles and unlocks the chamber gate."""
+        """Handles Boss defeat: explodes crimson/gold particles, unlocks gate, and reveals Fourth Seal."""
         self.boss_defeated = True
         self.boss_gate_locked = False
         self.particles.burst(bx, by, count=42, color=COLOR_RED, speed=210.0, size=4.0)
         self.particles.burst(bx, by, count=30, color=COLOR_GOLD, speed=175.0, size=3.5)
         self.particles.burst(bx, by, count=18, color=COLOR_WHITE, speed=140.0, size=3.0)
-        self.trigger_banner("★ GUARDIÃO DA CIDADELA DERROTADO! PORTÃO DESTRANCADO! ★", COLOR_GOLD, duration=3.0)
+        self.trigger_banner("★ GUARDIÃO VENCIDO! COLETE O 4º SELO CÓSMICO! ★", COLOR_GOLD, duration=3.0)
+
+    def _update_secret_wall_and_portal(self, dt: float):
+        """Handles sword damage against the cracked Castlevania wall and Secret 1 Lobby warp portal."""
+        if not self.secret_wall_broken:
+            if self.player.is_attacking and self.player.sword_hitbox:
+                wall_id = id(self.level.secret_wall_rect)
+                if wall_id not in self.player.hit_targets_this_swing:
+                    if self.player.sword_hitbox.colliderect(self.level.secret_wall_rect):
+                        self.player.hit_targets_this_swing.add(wall_id)
+                        damage = self.player.current_attack_damage
+                        self.secret_wall_hp = max(0, self.secret_wall_hp - damage)
+                        self.secret_wall_flash = 0.14
+                        self.hitstop = self.HITSTOP_NORMAL
+                        self.shake.trigger(duration=0.14, magnitude=3.5)
+
+                        wx = float(self.level.secret_wall_rect.centerx)
+                        wy = float(self.level.secret_wall_rect.centery)
+                        self.particles.burst(wx, wy, count=14, color=COLOR_LIGHT_GRAY, speed=110.0, size=3.0)
+                        self.particles.burst(wx, wy, count=6, color=COLOR_PURPLE, speed=80.0, size=2.5)
+
+                        if self.secret_wall_hp <= 0:
+                            self._shatter_secret_wall()
+                        else:
+                            self.popups.append(FloatingPopup(wx, wy - 16, "RACHADURA!", COLOR_PURPLE, 0.55, 0.55))
+        else:
+            # Ambient mystical particles from the revealed Secret Rift Portal
+            portal = self.level.secret_portal_rect
+            if random.random() < 0.20:
+                self.particles.burst(
+                    portal.centerx + random.uniform(-10, 10),
+                    portal.centery + random.uniform(-18, 18),
+                    count=1,
+                    color=COLOR_PURPLE if random.random() < 0.6 else COLOR_GOLD,
+                    speed=28.0,
+                    size=2.0,
+                )
+
+            if self.player.get_rect().colliderect(portal):
+                pressed = self.input_manager.just_pressed_keys
+                enter_portal = (
+                    pygame.K_UP in pressed
+                    or pygame.K_e in pressed
+                    or pygame.K_RETURN in pressed
+                )
+                if enter_portal:
+                    self.game_state.flags["stage_04_secret_warp"] = True
+                    self.game_state.flags["secret_01_unlocked"] = True
+                    if self.scene_manager is not None:
+                        self.scene_manager.switch_to("lobby")
+
+    def _shatter_secret_wall(self):
+        """Destroys the cracked stone tiles, reveals the secret alcove on the mini-map, and celebrates."""
+        self.secret_wall_broken = True
+        for tc, tr in self.level.secret_wall_tiles:
+            self.level.grid[tr][tc] = TILE_EMPTY
+
+        # Rebuild mini-map so the newly uncovered secret chamber lights up in purple!
+        self.minimap_base = self._build_minimap_surface()
+
+        wall = self.level.secret_wall_rect
+        self.shake.trigger(duration=0.28, magnitude=5.5)
+        for wy in range(wall.top + 10, wall.bottom, 22):
+            self.particles.burst(wall.centerx, wy, count=10, color=COLOR_LIGHT_GRAY, speed=135.0, size=3.5)
+            self.particles.burst(wall.centerx, wy, count=6, color=COLOR_PURPLE, speed=110.0, size=3.0)
+        self.trigger_banner("★ PAREDE SECRETA QUEBRADA! CÂMARA OCULTA REVELADA! ★", COLOR_PURPLE, duration=2.6)
+
+    def _update_fourth_seal(self, dt: float):
+        """Animates the floating Fourth Cosmic Seal and handles victory collection after Boss defeat."""
+        if not self.boss_defeated or self.seal_collected:
+            return
+
+        sx, sy = self.level.fourth_seal_pos
+        if random.random() < 0.22:
+            col = random.choice([COLOR_GOLD, COLOR_RED, COLOR_CYAN])
+            self.particles.burst(sx + random.uniform(-10, 10), sy + random.uniform(-10, 10), count=1, color=col, speed=32.0, size=2.0)
+
+        dist = math.hypot(self.player.x - sx, (self.player.y - 13.0) - sy)
+        if dist < self.SEAL_PICKUP_RADIUS:
+            self.seal_collected = True
+            self.game_state.seals_collected = max(self.game_state.seals_collected, 4)
+            self.game_state.flags["stage_04_cleared"] = True
+            self.shake.trigger(duration=0.36, magnitude=5.5)
+            self.particles.burst(sx, sy, count=36, color=COLOR_GOLD, speed=175.0, size=4.0)
+            self.particles.burst(sx, sy, count=24, color=COLOR_RED, speed=145.0, size=3.5)
+            self.particles.burst(sx, sy, count=18, color=COLOR_CYAN, speed=120.0, size=3.0)
 
     def _update_checkpoints(self):
         """Activates Sealing Brazier checkpoints on contact, healing and saving respawn position."""
@@ -703,14 +820,18 @@ class Stage04Castlevania(BaseStage):
         # 2. Visible Tile Grid (Solids, One-Way Platforms, Spikes & Boss Gate)
         self._draw_visible_tiles(surface, cam_x, cam_y)
 
-        # 3. Sealing Brazier Checkpoints & Breakable Gothic Candles
+        # 3. Sealing Brazier Checkpoints, Breakable Gothic Candles & Secret Rift Portal
         self._draw_checkpoints(surface, cam_x, cam_y)
         for candle in self.candles:
             candle.draw(surface, cam_x, cam_y)
+        if self.secret_wall_broken:
+            self._draw_secret_portal(surface, cam_x, cam_y)
 
-        # 4. Collectible Heart Pickups
+        # 4. Collectible Heart Pickups & Floating Fourth Cosmic Seal
         for heart in self.hearts:
             heart.draw(surface, cam_x, cam_y)
+        if self.boss_defeated and not self.seal_collected:
+            self._draw_fourth_seal(surface, cam_x, cam_y)
 
         # 5. Citadel Enemies, Boss Crimson Warden & Training Dummies
         for enemy in self.enemies:
@@ -738,8 +859,10 @@ class Stage04Castlevania(BaseStage):
         # 10. HUD: Vitality, Mobility, Combo Gauge, Architectural Mini-Map & Banners
         self._draw_hud(surface)
 
-        # 11. Game Over Overlay
-        if self.is_dead:
+        # 11. Victory & Game Over Overlays
+        if self.seal_collected:
+            self._draw_victory_screen(surface)
+        elif self.is_dead:
             self._draw_game_over(surface)
 
     def _draw_background(self, surface: pygame.Surface, cam_x: int, cam_y: int):
@@ -837,6 +960,23 @@ class Stage04Castlevania(BaseStage):
                         surface.blit(gate_surf, (sx, sy))
                         pygame.draw.line(surface, COLOR_GOLD, (sx + 2, sy), (sx + 2, sy + TILE_SIZE), 2)
                         pygame.draw.line(surface, COLOR_GOLD, (sx + TILE_SIZE - 3, sy), (sx + TILE_SIZE - 3, sy + TILE_SIZE), 2)
+
+                elif tile == TILE_SECRET_WALL:
+                    # Disguised stone masonry with subtle Castlevania cracks (glows violet once struck!)
+                    fill_col = COLOR_WHITE if self.secret_wall_flash > 0 else (58, 52, 74)
+                    pygame.draw.rect(surface, fill_col, rect)
+                    pygame.draw.rect(surface, self.COLOR_STONE_BORDER, rect, width=1)
+                    damaged = self.secret_wall_hp < self.SECRET_WALL_MAX_HP
+                    crack_col = COLOR_PURPLE if damaged else (22, 16, 30)
+                    pygame.draw.lines(
+                        surface,
+                        crack_col,
+                        False,
+                        [(sx + 18, sy + 2), (sx + 12, sy + 9), (sx + 16, sy + 15), (sx + 8, sy + 22)],
+                        2 if damaged else 1,
+                    )
+                    if damaged:
+                        pygame.draw.line(surface, COLOR_GOLD, (sx + 12, sy + 9), (sx + 21, sy + 13), 1)
 
     def _draw_checkpoints(self, surface: pygame.Surface, cam_x: int, cam_y: int):
         """Renders Gothic Sealing Braziers (dim when unlit, glowing cyan-gold when active)."""
@@ -968,6 +1108,116 @@ class Stage04Castlevania(BaseStage):
         )
         hint = "[SETAS] Mover  [Z] Pulo/Wall-Jump  [▼+Z] Descer  [X] Combo/Giro  [A] Dash  [R] Checkpoint  [ESC] Menu"
         TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 17, size=11, color=COLOR_LIGHT_GRAY, align="center")
+
+    def _draw_secret_portal(self, surface: pygame.Surface, cam_x: int, cam_y: int):
+        """Renders the swirling purple Rift Portal inside the Bell Tower hidden chamber."""
+        portal = self.level.secret_portal_rect.move(-cam_x, -cam_y)
+        if portal.right < -20 or portal.left > INTERNAL_WIDTH + 20 or portal.bottom < -20 or portal.top > INTERNAL_HEIGHT + 20:
+            return
+
+        cx, cy = portal.center
+        pulse = int(math.sin(self.anim_time * 5.0) * 3)
+
+        # Outer mystical purple aura
+        aura = pygame.Surface((portal.width + 24, portal.height + 24), pygame.SRCALPHA)
+        pygame.draw.ellipse(aura, (150, 60, 230, 85), (0, 0, portal.width + 24, portal.height + 24))
+        surface.blit(aura, (portal.left - 12, portal.top - 12))
+
+        # Swirling rift core
+        pygame.draw.ellipse(surface, (42, 16, 68), portal)
+        pygame.draw.ellipse(surface, COLOR_PURPLE, portal, width=3)
+        inner = portal.inflate(-10 + pulse, -14 + pulse)
+        if inner.width > 4 and inner.height > 4:
+            pygame.draw.ellipse(surface, COLOR_CYAN, inner, width=2)
+        pygame.draw.circle(surface, COLOR_GOLD, (cx, cy), 4)
+
+        # Prompt when hero stands in front of the rift
+        if self.player.get_rect().colliderect(self.level.secret_portal_rect):
+            TextRenderer.draw_text(surface, "★ [▲ / E] PORTAL SECRETO (LOBBY) ★", cx, portal.top - 18, size=12, color=COLOR_GOLD, align="center")
+        else:
+            TextRenderer.draw_text(surface, "FENDA SECRETA", cx, portal.top - 16, size=11, color=COLOR_PURPLE, align="center")
+
+    def _draw_fourth_seal(self, surface: pygame.Surface, cam_x: int, cam_y: int):
+        """Renders the floating Fourth Cosmic Seal hovering in the Boss Chamber after victory."""
+        bob = math.sin(self.anim_time * 3.8) * 4.5
+        sx = int(self.level.fourth_seal_pos[0] - cam_x)
+        sy = int(self.level.fourth_seal_pos[1] + bob - cam_y)
+
+        # Radiant crimson-gold halo
+        halo = pygame.Surface((56, 56), pygame.SRCALPHA)
+        alpha = int(95 + math.sin(self.anim_time * 5.5) * 35)
+        pygame.draw.circle(halo, (235, 70, 95, alpha), (28, 28), 24)
+        pygame.draw.circle(halo, (255, 215, 80, alpha), (28, 28), 16)
+        surface.blit(halo, (sx - 28, sy - 28))
+
+        # 4 Orbiting cosmic light motes
+        for i in range(4):
+            ang = self.anim_time * 3.0 + i * (math.pi * 0.5)
+            mx = sx + int(math.cos(ang) * 18)
+            my = sy + int(math.sin(ang) * 9)
+            pygame.draw.circle(surface, COLOR_GOLD, (mx, my), 2)
+
+        # Fourth Cosmic Seal Emblem
+        pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), 12, width=2)
+        pygame.draw.circle(surface, COLOR_RED, (sx, sy), 9)
+        diamond = [(sx, sy - 6), (sx + 6, sy), (sx, sy + 6), (sx - 6, sy)]
+        pygame.draw.polygon(surface, COLOR_CYAN, diamond)
+        pygame.draw.circle(surface, COLOR_WHITE, (sx, sy), 2)
+
+        TextRenderer.draw_text(
+            surface,
+            "★ QUARTO SELO CÓSMICO (TOQUE PARA COLETAR) ★",
+            sx,
+            sy - 30,
+            size=13,
+            color=COLOR_GOLD,
+            align="center",
+        )
+
+    def _draw_victory_screen(self, surface: pygame.Surface):
+        """Renders celebratory Gothic Victory overlay upon claiming the Fourth Cosmic Seal."""
+        overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((14, 10, 22, 180))
+        surface.blit(overlay, (0, 0))
+
+        box_w = 456
+        box_h = 110
+        box_x = (INTERNAL_WIDTH - box_w) // 2
+        box_y = (INTERNAL_HEIGHT - box_h) // 2
+        TextRenderer.draw_panel(
+            surface,
+            pygame.Rect(box_x, box_y, box_w, box_h),
+            bg_color=(24, 16, 34),
+            border_color=COLOR_GOLD,
+            border_width=2,
+        )
+        TextRenderer.draw_text(
+            surface,
+            "★ QUARTO SELO CÓSMICO RESGATADO! ★",
+            INTERNAL_WIDTH // 2,
+            box_y + 18,
+            size=19,
+            color=COLOR_GOLD,
+            align="center",
+        )
+        TextRenderer.draw_text(
+            surface,
+            "O Guardião foi vencido e a Cidadela repousa em silêncio.",
+            INTERNAL_WIDTH // 2,
+            box_y + 46,
+            size=14,
+            color=COLOR_WHITE,
+            align="center",
+        )
+        TextRenderer.draw_text(
+            surface,
+            "[ESC] Voltar ao Santuário   |   [R] Jogar Novamente",
+            INTERNAL_WIDTH // 2,
+            box_y + 76,
+            size=14,
+            color=COLOR_CYAN,
+            align="center",
+        )
 
     def _draw_game_over(self, surface: pygame.Surface):
         """Renders Game Over overlay offering instant respawn at the last Checkpoint."""
