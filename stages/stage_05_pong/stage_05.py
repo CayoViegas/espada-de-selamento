@@ -1,7 +1,7 @@
 """
 STAGE 5: Forest Hill Arena (Colina da Floresta).
 Genre-Shifter: Action-Pong Boss Battle defending the village behind the hero.
-Step 3: 3 Difficulty Phases, Combined Volleys (Orb + Shadow Bolt), and Curved Orbs:
+Step 4 (Complete): 5th Cosmic Seal, Victory Screen & Sanctuary Progression:
 - Colossal Shadow Dragon looming on the right side (30 HP, 3 Escalating Phases):
   - Its horned HEAD acts as the opposing Pong paddle:
     - Normal reflected orb hitting the Head -> Dragon bats it back in a faster (and curved in P2/P3) Pong Rally!
@@ -11,6 +11,7 @@ Step 3: 3 Difficulty Phases, Combined Volleys (Orb + Shadow Bolt), and Curved Or
   - Dragon Fire Orbs (Orange/Gold, or Violet-Gold Spiral when Curved): Deflect back into the Dragon!
   - Corrupted Shadow Bolts (Dark Purple/Red): Must be dodged (touching them hurts the Hero!).
   - Combined Volleys (Phase 2 & 3): Simultaneous Orb + Offset Shadow Bolt(s) with dual-ring mouth telegraph!
+- Defeating the Shadow Dragon releases the Fifth Cosmic Seal gliding across the hill for the Hero to catch!
 """
 from dataclasses import dataclass
 import math
@@ -246,6 +247,13 @@ class Stage05Pong(BaseStage):
     HITSTOP_SMASH = 3
     HITSTOP_NORMAL = 1
 
+    # Fifth Cosmic Seal Reward Constants
+    SEAL_GLIDE_SPEED = 148.0
+    SEAL_REST_X = PLAYER_X + 14.0
+    SEAL_PICKUP_INFLATE_X = 36
+    SEAL_PICKUP_INFLATE_Y = 20
+    SEAL_ORBIT_COUNT = 5
+
     # Forest Hill Twilight Palette (escalates subtly across Boss Phases 1 -> 2 -> 3)
     COLOR_SKY_TOP_BY_PHASE = {
         1: (12, 18, 30),
@@ -299,11 +307,15 @@ class Stage05Pong(BaseStage):
         self.orbs: list[PongOrb] = []
         self.shadow_bolts: list[ShadowBolt] = []
 
-        # Combat Counters
+        # Combat Counters & Fifth Cosmic Seal State
         self.deflect_count = 0
         self.smash_count = 0
         self.head_crit_count = 0
         self.body_goal_count = 0
+        self.seal_spawned = False
+        self.seal_collected = False
+        self.seal_x = ShadowDragon.HEAD_X
+        self.seal_y = (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5
 
         # Visual Juice & Phase Transition Banner
         self.shake = ScreenShake()
@@ -351,6 +363,10 @@ class Stage05Pong(BaseStage):
         self.smash_count = 0
         self.head_crit_count = 0
         self.body_goal_count = 0
+        self.seal_spawned = False
+        self.seal_collected = False
+        self.seal_x = ShadowDragon.HEAD_X
+        self.seal_y = (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5
         self.hitstop = 0
 
     def enter(self, previous_stage_id: str | None = None):
@@ -416,11 +432,21 @@ class Stage05Pong(BaseStage):
                 alive_callouts.append(c)
         self.callouts = alive_callouts
 
-        if self.is_dead or self.dragon.is_defeated:
+        if self.seal_collected:
+            if pygame.K_RETURN in self.input_manager.just_pressed_keys:
+                self.scene_manager.switch_to("lobby")
             return
 
-        # 1. Update Vertical Defender Movement, Dash & Super Smash
+        if self.is_dead:
+            return
+
+        # 1. Update Vertical Defender Movement, Dash & Super Smash (also active while catching 5th Seal!)
         self._update_player(dt)
+
+        # If Dragon is defeated, let the Fifth Cosmic Seal glide in for the Hero to catch!
+        if self.dragon.is_defeated:
+            self._update_fifth_seal(dt)
+            return
 
         # 2. Update Shadow Dragon Boss AI & Projectile Spawning (Single, Curved, or Combined Volley!)
         spawns = self.dragon.update(dt, self.player_y, self.orbs, self.particles)
@@ -710,13 +736,58 @@ class Stage05Pong(BaseStage):
         self.particles.burst(self.dragon.HEAD_X, self.dragon.head_y, count=18, color=COLOR_PURPLE, speed=165.0, size=3.0)
 
     def _on_dragon_defeated(self):
-        """Triggers dramatic Shadow Dragon defeat burst (5th Cosmic Seal reward arrives in Step 4)."""
+        """Triggers dramatic Shadow Dragon defeat burst and releases the Fifth Cosmic Seal."""
         self.orbs.clear()
         self.shadow_bolts.clear()
+        self.phase_banner_timer = 0.0
+        self.seal_spawned = True
+        self.seal_collected = False
+        self.seal_x = self.dragon.HEAD_X
+        self.seal_y = self.dragon.head_y
+
         self.shake.trigger(duration=0.45, magnitude=7.5)
         self.particles.burst(self.dragon.HEAD_X, self.dragon.head_y, count=42, color=COLOR_PURPLE, speed=220.0, size=4.0)
         self.particles.burst(self.dragon.HEAD_X, self.dragon.head_y, count=30, color=COLOR_GOLD, speed=180.0, size=3.5)
         self.particles.burst(self.dragon.BODY_GOAL_X - 10, (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5, count=28, color=COLOR_RED, speed=195.0, size=3.5)
+        self.callouts.append(
+            FloatingCallout(INTERNAL_WIDTH // 2, self.ARENA_TOP + 34, "★ DRAGÃO DERROTADO! PEGUE O 5º SELO! ★", COLOR_GOLD, 2.2)
+        )
+
+    def _update_fifth_seal(self, dt: float):
+        """Glides the Fifth Cosmic Seal leftward toward the Hero's lane until caught."""
+        if not self.seal_spawned or self.seal_collected:
+            return
+
+        # Glide smoothly leftward until resting just in front of the Hero's lane
+        center_y = (self.ARENA_TOP + self.ARENA_BOTTOM) * 0.5
+        if self.seal_x > self.SEAL_REST_X:
+            self.seal_x = max(self.SEAL_REST_X, self.seal_x - self.SEAL_GLIDE_SPEED * dt)
+            # Gently steer toward mid-arena height so it never hovers awkwardly in a corner
+            self.seal_y += (center_y - self.seal_y) * min(1.0, 2.2 * dt)
+
+        # Ambient cosmic shimmer motes
+        if random.random() < 0.35:
+            col = random.choice([COLOR_GOLD, COLOR_CYAN, COLOR_GREEN])
+            self.particles.burst(
+                self.seal_x + random.uniform(-10, 10),
+                self.seal_y + random.uniform(-10, 10),
+                count=1,
+                color=col,
+                speed=34.0,
+                size=2.0,
+            )
+
+        # Check catch by Hero's vertical defender paddle
+        pickup_rect = self.get_paddle_rect().inflate(self.SEAL_PICKUP_INFLATE_X, self.SEAL_PICKUP_INFLATE_Y)
+        if pickup_rect.collidepoint(int(self.seal_x), int(self.seal_y)):
+            self.seal_collected = True
+            self.game_state.seals_collected = max(self.game_state.seals_collected, 5)
+            self.game_state.flags["stage_05_cleared"] = True
+            self.game_state.unlocked_stages.add("stage_06")
+            self.shake.trigger(duration=0.38, magnitude=5.5)
+            self.particles.burst(self.seal_x, self.seal_y, count=36, color=COLOR_GOLD, speed=180.0, size=4.0)
+            self.particles.burst(self.seal_x, self.seal_y, count=24, color=COLOR_CYAN, speed=150.0, size=3.5)
+            self.particles.burst(self.seal_x, self.seal_y, count=18, color=COLOR_GREEN, speed=130.0, size=3.0)
 
     def draw(self, surface: pygame.Surface):
         off_x, off_y = self.shake.get_offset()
@@ -737,11 +808,13 @@ class Stage05Pong(BaseStage):
         if self.hero_invuln_timer <= 0 or int(pygame.time.get_ticks() / 65) % 2 == 0:
             self._draw_player(surface, off_x, off_y)
 
-        # 6. Deflectable Orbs, Corrupted Shadow Bolts & Particles
+        # 6. Deflectable Orbs, Corrupted Shadow Bolts, Fifth Cosmic Seal & Particles
         for orb in self.orbs:
             orb.draw(surface)
         for bolt in self.shadow_bolts:
             bolt.draw(surface)
+        if self.seal_spawned and not self.seal_collected:
+            self._draw_fifth_seal(surface, off_x, off_y)
         self.particles.draw(surface, off_x, off_y)
 
         # 7. Floating Combat Callouts
@@ -753,9 +826,9 @@ class Stage05Pong(BaseStage):
         if self.phase_banner_timer > 0 and not self.dragon.is_defeated and not self.is_dead:
             self._draw_phase_banner(surface)
 
-        # 9. Interim Victory / Game Over Overlays
-        if self.dragon.is_defeated:
-            self._draw_boss_defeated_overlay(surface)
+        # 9. Victory Screen (upon collecting 5th Cosmic Seal) / Game Over Overlay
+        if self.seal_collected:
+            self._draw_victory_screen(surface)
         elif self.is_dead:
             self._draw_game_over(surface)
 
@@ -954,27 +1027,100 @@ class Stage05Pong(BaseStage):
                 align="center",
             )
 
-    def _draw_boss_defeated_overlay(self, surface: pygame.Surface):
-        """Interim Step 2 victory screen upon defeating the Shadow Dragon."""
+    def _draw_fifth_seal(self, surface: pygame.Surface, off_x: int, off_y: int):
+        """Renders the radiant Fifth Cosmic Seal gliding across the Forest Hill to the Hero."""
+        bob = math.sin(self.anim_time * 4.5) * 5.0
+        sx = int(self.seal_x + off_x)
+        sy = int(self.seal_y + bob + off_y)
+
+        # Pulsing golden-emerald cosmic halo
+        halo = pygame.Surface((60, 60), pygame.SRCALPHA)
+        alpha = int(115 + math.sin(self.anim_time * 5.5) * 40)
+        pygame.draw.circle(halo, (120, 240, 210, alpha // 2), (30, 30), 26)
+        pygame.draw.circle(halo, (255, 220, 90, alpha), (30, 30), 17)
+        surface.blit(halo, (sx - 30, sy - 30))
+
+        # 5 Orbiting cosmic light motes (signifying the Fifth Seal!)
+        for i in range(self.SEAL_ORBIT_COUNT):
+            ang = self.anim_time * 3.2 + i * (2.0 * math.pi / self.SEAL_ORBIT_COUNT)
+            mx = sx + int(math.cos(ang) * 20)
+            my = sy + int(math.sin(ang) * 11)
+            pygame.draw.circle(surface, COLOR_GOLD if i % 2 == 0 else COLOR_CYAN, (mx, my), 2)
+
+        # Fifth Cosmic Seal Emblem (Golden Ring + Emerald/Cyan Star Core)
+        pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), 13, width=2)
+        pygame.draw.circle(surface, COLOR_GREEN, (sx, sy), 9)
+        star = [
+            (sx, sy - 7),
+            (sx + 5, sy - 2),
+            (sx + 7, sy + 2),
+            (sx, sy + 7),
+            (sx - 7, sy + 2),
+            (sx - 5, sy - 2),
+        ]
+        pygame.draw.polygon(surface, COLOR_CYAN, star)
+        pygame.draw.circle(surface, COLOR_WHITE, (sx, sy), 3)
+
+        prompt_x = max(145, min(INTERNAL_WIDTH - 145, sx))
+        TextRenderer.draw_text(
+            surface,
+            "★ QUINTO SELO CÓSMICO (PEGUE!) ★",
+            prompt_x,
+            sy - 30,
+            size=12,
+            color=COLOR_GOLD,
+            align="center",
+        )
+
+    def _draw_victory_screen(self, surface: pygame.Surface):
+        """Renders celebratory Victory Screen upon catching the Fifth Cosmic Seal."""
         overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
-        overlay.fill((12, 18, 26, 175))
+        overlay.fill((10, 16, 26, 185))
         surface.blit(overlay, (0, 0))
 
-        box_w = 450
-        box_h = 114
+        box_w = 480
+        box_h = 136
         box_x = (INTERNAL_WIDTH - box_w) // 2
         box_y = (INTERNAL_HEIGHT - box_h) // 2
         TextRenderer.draw_panel(
             surface,
             pygame.Rect(box_x, box_y, box_w, box_h),
-            bg_color=(18, 26, 38),
+            bg_color=(16, 24, 38),
             border_color=COLOR_GOLD,
             border_width=2,
         )
-        TextRenderer.draw_text(surface, "★ DRAGÃO DAS SOMBRAS DERROTADO! ★", INTERNAL_WIDTH // 2, box_y + 16, size=18, color=COLOR_GOLD, align="center")
-        summary = f"Críticos na Cabeça: {self.head_crit_count}   |   Gols no Corpo: {self.body_goal_count}   |   Cidade: {self.city_hp}/{self.CITY_MAX_HP}"
-        TextRenderer.draw_text(surface, summary, INTERNAL_WIDTH // 2, box_y + 46, size=12, color=COLOR_CYAN, align="center")
-        TextRenderer.draw_text(surface, "[R] Revanche   |   [ESC] Voltar ao Santuário", INTERNAL_WIDTH // 2, box_y + 78, size=14, color=COLOR_WHITE, align="center")
+        TextRenderer.draw_text(
+            surface,
+            "★ QUINTO SELO CÓSMICO RESGATADO! ★",
+            INTERNAL_WIDTH // 2,
+            box_y + 16,
+            size=19,
+            color=COLOR_GOLD,
+            align="center",
+        )
+        TextRenderer.draw_text(
+            surface,
+            "O Dragão das Sombras foi selado e a cidade está a salvo!",
+            INTERNAL_WIDTH // 2,
+            box_y + 44,
+            size=13,
+            color=COLOR_WHITE,
+            align="center",
+        )
+        stats = (
+            f"Críticos na Cabeça: {self.head_crit_count}   |   Gols no Corpo: {self.body_goal_count}"
+            f"   |   Cidade: {self.city_hp}/{self.CITY_MAX_HP}   |   Herói: {self.hero_hp}/{self.HERO_MAX_HP}"
+        )
+        TextRenderer.draw_text(surface, stats, INTERNAL_WIDTH // 2, box_y + 72, size=11, color=COLOR_CYAN, align="center")
+        TextRenderer.draw_text(
+            surface,
+            "[ENTER / ESC] Voltar ao Santuário   |   [R] Revanche",
+            INTERNAL_WIDTH // 2,
+            box_y + 102,
+            size=14,
+            color=COLOR_GOLD,
+            align="center",
+        )
 
     def _draw_game_over(self, surface: pygame.Surface):
         """Renders Game Over overlay if the City falls or Hero is defeated."""

@@ -63,5 +63,6 @@ python main.py
 | **Stage 1: Cidade dos Murmúrios** | Top-Down (Zelda / Isaac) | `WASD / Setas`: Mover • `Espaço / J / X`: Espada |
 | **Stage 2: Ruínas Sagradas** | Duelo *Timing Hero* (Boss) | `▲ / ▼ / ◄`: Esquivas • `Z`: Parry • `X`: Ataque / Crítico |
 | **Stage 3: Floresta dos Ecos** | Labirinto *Bomberman* | `Setas / WASD`: Grid • `Espaço / Z / X`: Runa de Luz |
-| **Stage 4: Cidadela dos Esquecidos** *(Protótipo)* | *Castlevania / Mega Man X-Zero* | `Setas`: Mover • `Z`: Pulo / Wall-Jump • `▼+Z`: Descer • `X`: Combo 1-2-3 • `A`: Dash |
+| **Stage 4: Cidadela dos Esquecidos** | *Castlevania / Mega Man X-Zero* | `Setas`: Mover • `Z`: Pulo / Wall-Jump • `▼+Z`: Descer • `X`: Combo / Giro Aéreo • `A`: Dash |
+| **Stage 5: Colina da Floresta** | *Action-Pong Boss Battle* | `▲ / ▼`: Mover • `X / Espaço`: Super Smash (Crítico na Cabeça) • `Z / Shift`: Dash Vertical |
 | **Secret 2: O Hipercubo Fraturado** | Plataforma + *Level Shifter* 2x3 | `WASD / Setas`: Mover • `Espaço / W`: Pular • `TAB / Shift`: Modo Shifter |

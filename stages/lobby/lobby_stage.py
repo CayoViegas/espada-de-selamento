@@ -64,7 +64,7 @@ class Pedestal:
         dist = math.hypot(self.x - player_x, self.y - player_y)
         return dist <= self.INTERACTION_RADIUS
 
-    def draw(self, surface: pygame.Surface):
+    def draw(self, surface: pygame.Surface, is_cleared: bool = False):
         # Stone base
         pygame.draw.rect(
             surface,
@@ -91,6 +91,14 @@ class Pedestal:
             min(255, portal_color[2] + 50),
         ) if self.is_ready else (40, 40, 45)
         pygame.draw.circle(surface, inner_color, (self.x, self.y), 6)
+
+        # Floating golden seal crest above cleared stages
+        if is_cleared:
+            bob = int(math.sin(self.pulse * 1.4) * 2)
+            cy = self.y - 22 + bob
+            crest = [(self.x, cy - 5), (self.x + 5, cy), (self.x, cy + 5), (self.x - 5, cy)]
+            pygame.draw.polygon(surface, COLOR_GOLD, crest)
+            pygame.draw.polygon(surface, COLOR_WHITE, crest, width=1)
 
 
 class LobbyStage(BaseStage):
@@ -163,6 +171,9 @@ class LobbyStage(BaseStage):
                 self.player_x, self.player_y = 320.0, 135.0
         elif previous_stage_id == "stage_05":
             self.player_x, self.player_y = 430.0, 135.0
+            if self.game_state.flags.get("stage_05_cleared", False):
+                self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
         elif previous_stage_id == "secret_02":
             self.player_x, self.player_y = 480.0, 200.0
 
@@ -267,17 +278,18 @@ class LobbyStage(BaseStage):
         # Ambient particles
         self.particles.draw(surface)
 
-        # Pedestals
+        # Pedestals (with golden seal crest when cleared)
         for p in self.pedestals:
-            p.draw(surface)
+            is_cleared = bool(self.game_state.flags.get(f"{p.stage_id}_cleared", False))
+            p.draw(surface, is_cleared=is_cleared)
 
         # Hero
         self._draw_hero(surface)
 
-        # Top Bar: Header
+        # Top Bar: Header & Cosmic Seals Counter
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(120, 10, 400, 26),
+            pygame.Rect(42, 10, 406, 26),
             bg_color=(20, 22, 32),
             border_color=COLOR_GOLD,
             border_width=1,
@@ -285,10 +297,29 @@ class LobbyStage(BaseStage):
         TextRenderer.draw_text(
             surface,
             "SANTUÁRIO DOS PORTAIS (HUB DE DEMOS)",
-            INTERNAL_WIDTH // 2,
+            245,
             23,
-            size=18,
+            size=17,
             color=COLOR_GOLD,
+            align="center",
+        )
+
+        seals_count = self.game_state.seals_collected
+        total_seals = getattr(self.game_state, "TOTAL_SEALS", 7)
+        TextRenderer.draw_panel(
+            surface,
+            pygame.Rect(458, 10, 140, 26),
+            bg_color=(20, 24, 36),
+            border_color=COLOR_CYAN if seals_count > 0 else COLOR_MID_GRAY,
+            border_width=1,
+        )
+        TextRenderer.draw_text(
+            surface,
+            f"★ SELOS: {seals_count}/{total_seals}",
+            528,
+            23,
+            size=15,
+            color=COLOR_GOLD if seals_count > 0 else COLOR_LIGHT_GRAY,
             align="center",
         )
 
@@ -307,8 +338,9 @@ class LobbyStage(BaseStage):
         # Tooltip dialog when standing near a pedestal
         if self.active_pedestal:
             p = self.active_pedestal
-            box_w = 340
-            box_h = 60
+            is_cleared = bool(self.game_state.flags.get(f"{p.stage_id}_cleared", False))
+            box_w = 360
+            box_h = 62
             box_x = (INTERNAL_WIDTH - box_w) // 2
             box_y = self.room_rect.bottom - box_h - 10
 
@@ -322,13 +354,15 @@ class LobbyStage(BaseStage):
             )
 
             TextRenderer.draw_text(surface, p.title, box_x + 12, box_y + 8, size=18, color=border_col)
-            TextRenderer.draw_text(surface, f"Gênero: {p.genre}", box_x + 12, box_y + 26, size=15, color=COLOR_LIGHT_GRAY)
+            if is_cleared:
+                TextRenderer.draw_text(surface, "★ CONCLUÍDO", box_x + box_w - 12, box_y + 10, size=13, color=COLOR_CYAN, align="topright")
+            TextRenderer.draw_text(surface, f"Gênero: {p.genre}", box_x + 12, box_y + 27, size=15, color=COLOR_LIGHT_GRAY)
 
             if p.is_ready:
                 action_text = "[E] ou [ESPAÇO] Entrar no Portal"
-                TextRenderer.draw_text(surface, action_text, box_x + box_w - 12, box_y + 42, size=15, color=COLOR_GOLD, align="topright")
+                TextRenderer.draw_text(surface, action_text, box_x + box_w - 12, box_y + 43, size=15, color=COLOR_GOLD, align="topright")
             else:
-                TextRenderer.draw_text(surface, "[Em Desenvolvimento - Futuro]", box_x + box_w - 12, box_y + 42, size=14, color=COLOR_RED, align="topright")
+                TextRenderer.draw_text(surface, "[Em Desenvolvimento - Futuro]", box_x + box_w - 12, box_y + 43, size=14, color=COLOR_RED, align="topright")
 
     def _draw_hero(self, surface: pygame.Surface):
         px = int(self.player_x)
