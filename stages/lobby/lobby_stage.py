@@ -135,7 +135,7 @@ class LobbyStage(BaseStage):
             Pedestal("stage_03", "Stage 3: Floresta dos Ecos", "Bomberman Maze", 210, 95, COLOR_GOLD, True),
             Pedestal("stage_04", "Stage 4: Cidadela dos Esquecidos", "Castlevania / Mega Man Action", 320, 95, COLOR_GOLD, True),
             Pedestal("stage_05", "Stage 5: Colina da Floresta", "Pong Boss Battle", 430, 95, COLOR_GOLD, True),
-            Pedestal("stage_06", "Stage 6: Pináculo da Torre", "Tower Defense", 540, 95, COLOR_GOLD, False),
+            Pedestal("stage_06", "Stage 6: Pináculo da Torre", "Tower Defense (Old One's Army)", 540, 95, COLOR_GOLD, True),
             Pedestal("stage_07", "Stage 7: Caverna do Vazio", "Fear & Hunger Turn-Based", 180, 260, COLOR_RED, False),
             Pedestal("secret_01", "Secret 1: Os Esgotos", "Celeste Precision Platformer", 320, 268, COLOR_MID_GRAY, False),
             Pedestal("secret_03", "Secret 3: Interior da Torre", "Contra Boss Battle", 460, 260, COLOR_ORANGE, False),
@@ -172,6 +172,11 @@ class LobbyStage(BaseStage):
         elif previous_stage_id == "stage_05":
             self.player_x, self.player_y = 430.0, 135.0
             if self.game_state.flags.get("stage_05_cleared", False):
+                self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
+        elif previous_stage_id == "stage_06":
+            self.player_x, self.player_y = 540.0, 135.0
+            if self.game_state.flags.get("stage_06_cleared", False):
                 self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
                 self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
         elif previous_stage_id == "secret_02":
