@@ -165,6 +165,105 @@ class HeartPickup:
         pygame.draw.circle(surface, COLOR_PINK, (cx - 3, cy - 2), 1)
 
 
+class DoubleJumpPickup:
+    """Unique winged Double Jump relic dropped from one randomly chosen candle or enemy per run."""
+    RADIUS = 10
+    GRAVITY = 520.0
+    BOUNCE_VY = -165.0
+
+    def __init__(self, x: float, y: float):
+        self.x = x
+        self.y = y
+        self.vx = random.uniform(-34.0, 34.0)
+        self.vy = self.BOUNCE_VY
+        self.is_grounded = False
+        self.is_collected = False
+        self.anim_time = 0.0
+
+    def get_rect(self) -> pygame.Rect:
+        return pygame.Rect(
+            int(self.x - self.RADIUS),
+            int(self.y - self.RADIUS * 2),
+            self.RADIUS * 2,
+            self.RADIUS * 2,
+        )
+
+    def update(
+        self,
+        dt: float,
+        solids: list[pygame.Rect],
+        one_way_platforms: list[pygame.Rect],
+        spikes: list[pygame.Rect],
+    ):
+        """Applies Castlevania drop bounce physics; settles safely on floors/platforms (or hovers over spikes)."""
+        if self.is_collected:
+            return
+
+        self.anim_time += dt
+        if not self.is_grounded:
+            prev_bottom = self.y
+            self.vy = min(self.vy + self.GRAVITY * dt, 300.0)
+            self.x += self.vx * dt
+            self.y += self.vy * dt
+            self.vx *= max(0.0, 1.0 - 4.0 * dt)
+
+            rect = self.get_rect()
+            for s in solids:
+                if rect.colliderect(s):
+                    if self.vy >= 0:
+                        self.y = float(s.top)
+                        self.vy = 0.0
+                        self.vx = 0.0
+                        self.is_grounded = True
+                    break
+
+            if not self.is_grounded and self.vy >= 0:
+                for plat in one_way_platforms:
+                    if rect.colliderect(plat) and prev_bottom <= plat.top + 6:
+                        self.y = float(plat.top)
+                        self.vy = 0.0
+                        self.vx = 0.0
+                        self.is_grounded = True
+                        break
+
+            # Hover safely above spikes if dropped directly over a spike pit
+            if not self.is_grounded and self.vy >= 0:
+                for sp in spikes:
+                    if rect.colliderect(sp):
+                        self.y = float(sp.top - 10)
+                        self.vy = 0.0
+                        self.vx = 0.0
+                        self.is_grounded = True
+                        break
+
+    def draw(self, surface: pygame.Surface, cam_x: int, cam_y: int):
+        if self.is_collected:
+            return
+        bob = math.sin(self.anim_time * 4.8) * 3.5 if self.is_grounded else 0.0
+        rx = int(self.x - cam_x)
+        ry = int(self.y - 12 + bob - cam_y)
+        if rx < -40 or rx > INTERNAL_WIDTH + 40 or ry < -40 or ry > INTERNAL_HEIGHT + 40:
+            return
+
+        halo = pygame.Surface((42, 42), pygame.SRCALPHA)
+        alpha = int(105 + math.sin(self.anim_time * 6.0) * 35)
+        pygame.draw.circle(halo, (70, 225, 255, alpha), (21, 21), 19)
+        pygame.draw.circle(halo, (255, 215, 90, alpha // 2), (21, 21), 12)
+        surface.blit(halo, (rx - 21, ry - 21))
+
+        wing_flap = int(math.sin(self.anim_time * 8.5) * 2)
+        left_wing = [(rx - 2, ry + 2), (rx - 13, ry - 5 - wing_flap), (rx - 10, ry + 4), (rx - 4, ry + 5)]
+        right_wing = [(rx + 2, ry + 2), (rx + 13, ry - 5 - wing_flap), (rx + 10, ry + 4), (rx + 4, ry + 5)]
+        pygame.draw.polygon(surface, COLOR_CYAN, left_wing)
+        pygame.draw.polygon(surface, COLOR_CYAN, right_wing)
+        pygame.draw.polygon(surface, COLOR_WHITE, left_wing, width=1)
+        pygame.draw.polygon(surface, COLOR_WHITE, right_wing, width=1)
+
+        core = [(rx, ry - 6), (rx + 5, ry), (rx, ry + 6), (rx - 5, ry)]
+        pygame.draw.polygon(surface, COLOR_GOLD, core)
+        pygame.draw.circle(surface, COLOR_WHITE, (rx, ry), 2)
+
+
 class GothicCandle:
     """Breakable Castlevania-style wall candelabra that drops a healing HeartPickup when slashed."""
     WIDTH = 14

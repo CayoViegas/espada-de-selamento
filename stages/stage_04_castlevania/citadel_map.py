@@ -82,7 +82,6 @@ class CitadelLevelData:
     boss_gate_rect: pygame.Rect
     boss_camera_origin: tuple[float, float]
     fourth_seal_pos: tuple[float, float]
-    double_jump_relic_pos: tuple[float, float]
     secret_wall_rect: pygame.Rect
     secret_wall_tiles: list[tuple[int, int]]
     secret_alcove_bounds: tuple[int, int, int, int]  # (c1, r1, c2, r2) hidden on minimap until found
@@ -314,8 +313,6 @@ def build_citadel_level() -> CitadelLevelData:
     boss_gate_rect = pygame.Rect(85 * TILE_SIZE, 21 * TILE_SIZE, TILE_SIZE, 5 * TILE_SIZE)
     boss_camera_origin = (float(85 * TILE_SIZE), float(18 * TILE_SIZE))
     fourth_seal_pos = (float(98 * TILE_SIZE + TILE_SIZE // 2), float(32 * TILE_SIZE - 46))
-    # Single unique Double Jump Relic perched on the high floating Rooftop Rafters (cols 43..48, row 8)
-    double_jump_relic_pos = (float(46 * TILE_SIZE), float(8 * TILE_SIZE - 18))
 
     # Breakable Castlevania Secret Wall & Secret Rift Portal (Bell Tower top left wall)
     secret_wall_rect = pygame.Rect(25 * TILE_SIZE, 8 * TILE_SIZE, TILE_SIZE, 4 * TILE_SIZE)
@@ -381,7 +378,6 @@ def build_citadel_level() -> CitadelLevelData:
         boss_gate_rect=boss_gate_rect,
         boss_camera_origin=boss_camera_origin,
         fourth_seal_pos=fourth_seal_pos,
-        double_jump_relic_pos=double_jump_relic_pos,
         secret_wall_rect=secret_wall_rect,
         secret_wall_tiles=secret_wall_tiles,
         secret_alcove_bounds=secret_alcove_bounds,

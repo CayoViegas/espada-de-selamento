@@ -60,6 +60,7 @@ from stages.stage_04_castlevania.enemies import (
     CitadelProjectile,
     GothicCandle,
     HeartPickup,
+    DoubleJumpPickup,
 )
 from stages.stage_04_castlevania.boss_citadel import CitadelWarden
 
@@ -167,7 +168,6 @@ class Stage04Castlevania(BaseStage):
 
     SECRET_WALL_MAX_HP = 3
     SEAL_PICKUP_RADIUS = 26.0
-    RELIC_PICKUP_RADIUS = 24.0
 
     # Gothic Citadel Palette
     COLOR_SKY_TOP = (14, 10, 24)
@@ -221,6 +221,9 @@ class Stage04Castlevania(BaseStage):
         self.boss_defeated = False
         self.seal_collected = False
         self.double_jump_collected = False
+        self.double_jump_pickup: DoubleJumpPickup | None = None
+        self.relic_host_kind = "candle"
+        self.relic_host_index = 0
         self.secret_wall_hp = self.SECRET_WALL_MAX_HP
         self.secret_wall_broken = False
         self.secret_wall_flash = 0.0
@@ -248,9 +251,32 @@ class Stage04Castlevania(BaseStage):
         self.candles = [GothicCandle(cx, cy) for cx, cy in self.level.candle_spawns]
         self.projectiles.clear()
         self.hearts.clear()
+        self.double_jump_pickup = None
         self.boss_gate_locked = False
         if not self.boss_defeated:
             self.boss.reset()
+
+    def _roll_random_relic_host(self):
+        """Randomly hides the single unique Double Jump Relic inside one Citadel candle or enemy."""
+        sc1, sr1, sc2, sr2 = self.level.secret_alcove_bounds
+        candidates: list[tuple[str, int]] = []
+
+        # Include all main-map breakable candles (excluding the secret-wall alcove candle)
+        for idx, (cx, cy) in enumerate(self.level.candle_spawns):
+            tc, tr = int(cx // TILE_SIZE), int((cy - 1) // TILE_SIZE)
+            if not (sc1 <= tc <= sc2 and sr1 <= tr <= sr2):
+                candidates.append(("candle", idx))
+
+        # Include all Citadel enemies (SkeletonKnights, MedusaWisps, BoneTurrets)
+        total_enemies = (
+            len(self.level.knight_spawns)
+            + len(self.level.wisp_spawns)
+            + len(self.level.turret_spawns)
+        )
+        for idx in range(total_enemies):
+            candidates.append(("enemy", idx))
+
+        self.relic_host_kind, self.relic_host_index = random.choice(candidates)
 
     def _build_minimap_surface(self) -> pygame.Surface:
         """Pre-renders a 1px-per-tile architectural silhouette (hiding secret chamber until broken)."""
@@ -294,7 +320,9 @@ class Stage04Castlevania(BaseStage):
         self.boss_defeated = False
         self.seal_collected = False
         self.double_jump_collected = False
+        self.double_jump_pickup = None
         self.player.has_double_jump = False
+        self._roll_random_relic_host()
         self.secret_wall_hp = self.SECRET_WALL_MAX_HP
         self.secret_wall_broken = False
         self.secret_wall_flash = 0.0
@@ -614,26 +642,29 @@ class Stage04Castlevania(BaseStage):
             self.particles.burst(sx, sy, count=18, color=COLOR_CYAN, speed=120.0, size=3.0)
 
     def _update_double_jump_relic(self, dt: float):
-        """Updates the single unique Double Jump Relic on the Citadel rooftops and handles pickup."""
-        if self.double_jump_collected:
+        """Updates the dropped Double Jump Relic pickup and unlocks Double Jump upon touch."""
+        if self.double_jump_collected or self.double_jump_pickup is None:
             return
 
-        rx, ry = self.level.double_jump_relic_pos
-        if random.random() < 0.22:
-            col = COLOR_CYAN if random.random() < 0.65 else COLOR_GOLD
-            self.particles.burst(rx + random.uniform(-10, 10), ry + random.uniform(-10, 10), count=1, color=col, speed=28.0, size=2.0)
+        pickup = self.double_jump_pickup
+        pickup.update(dt, self.level.solids, self.level.one_way_platforms, self.level.spikes)
 
-        dist = math.hypot(self.player.x - rx, (self.player.y - 13.0) - ry)
-        if dist <= self.RELIC_PICKUP_RADIUS:
+        if random.random() < 0.28:
+            col = COLOR_CYAN if random.random() < 0.65 else COLOR_GOLD
+            self.particles.burst(pickup.x + random.uniform(-8, 8), pickup.y - 10 + random.uniform(-8, 8), count=1, color=col, speed=30.0, size=2.0)
+
+        if self.player.get_rect().colliderect(pickup.get_rect()):
+            pickup.is_collected = True
+            self.double_jump_pickup = None
             self.double_jump_collected = True
             self.player.has_double_jump = True
             self.player.air_jumps_remaining = 1
             self.player.jump_buffer_timer = 0.0
             self.hitstop = self.HITSTOP_FINISHER
             self.shake.trigger(duration=0.28, magnitude=4.5)
-            self.particles.burst(rx, ry, count=28, color=COLOR_CYAN, speed=165.0, size=3.5)
-            self.particles.burst(rx, ry, count=18, color=COLOR_GOLD, speed=135.0, size=3.0)
-            self.popups.append(FloatingPopup(rx, ry - 18, "★ PULO DUPLO! ★", COLOR_CYAN, 1.1, 1.1))
+            self.particles.burst(pickup.x, pickup.y - 10, count=28, color=COLOR_CYAN, speed=165.0, size=3.5)
+            self.particles.burst(pickup.x, pickup.y - 10, count=18, color=COLOR_GOLD, speed=135.0, size=3.0)
+            self.popups.append(FloatingPopup(pickup.x, pickup.y - 24, "★ PULO DUPLO! ★", COLOR_CYAN, 1.1, 1.1))
             self.trigger_banner("★ UPGRADE OBTIDO: PULO DUPLO! (APERTE Z NO AR) ★", COLOR_CYAN, duration=3.0)
 
     def _update_checkpoints(self):
@@ -715,8 +746,8 @@ class Stage04Castlevania(BaseStage):
                     pop_text = f"-{damage} FINALIZADOR!" if is_finisher else f"-{damage}"
                     self.popups.append(FloatingPopup(dummy.x, dummy.ground_y - 38, pop_text, hit_col, 0.65, 0.65))
 
-        # 2. Breakable Castlevania Gothic Candles -> Drop HeartPickups
-        for candle in self.candles:
+        # 2. Breakable Castlevania Gothic Candles -> Drop HeartPickups (or the hidden Double Jump Relic!)
+        for c_idx, candle in enumerate(self.candles):
             if candle.is_broken:
                 continue
             candle.update(dt)
@@ -724,10 +755,20 @@ class Stage04Castlevania(BaseStage):
                 candle.is_broken = True
                 self.particles.burst(candle.x, candle.y - 16, count=12, color=COLOR_ORANGE, speed=95.0, size=2.5)
                 self.particles.burst(candle.x, candle.y - 16, count=8, color=COLOR_GOLD, speed=75.0, size=2.0)
-                self.hearts.append(HeartPickup(candle.x, candle.y - 10))
+                if (
+                    not self.double_jump_collected
+                    and self.double_jump_pickup is None
+                    and self.relic_host_kind == "candle"
+                    and c_idx == self.relic_host_index
+                ):
+                    self.double_jump_pickup = DoubleJumpPickup(candle.x, candle.y - 10)
+                    self.particles.burst(candle.x, candle.y - 16, count=18, color=COLOR_CYAN, speed=130.0, size=3.0)
+                    self.popups.append(FloatingPopup(candle.x, candle.y - 32, "★ RELÍQUIA! ★", COLOR_CYAN, 0.95, 0.95))
+                else:
+                    self.hearts.append(HeartPickup(candle.x, candle.y - 10))
 
         # 3. Citadel Enemies (SkeletonKnight, MedusaWisp, BoneTurret)
-        for enemy in self.enemies:
+        for e_idx, enemy in enumerate(self.enemies):
             if enemy.is_dead:
                 continue
 
@@ -771,8 +812,16 @@ class Stage04Castlevania(BaseStage):
                     self.popups.append(FloatingPopup(enemy_rect.centerx, enemy_rect.top - 8, pop_text, hit_col, 0.60, 0.60))
 
                     if is_lethal:
-                        # 30% chance to drop a healing HeartPickup
-                        if random.random() < BaseCitadelEnemy.HEART_DROP_CHANCE:
+                        if (
+                            not self.double_jump_collected
+                            and self.double_jump_pickup is None
+                            and self.relic_host_kind == "enemy"
+                            and e_idx == self.relic_host_index
+                        ):
+                            self.double_jump_pickup = DoubleJumpPickup(float(enemy_rect.centerx), float(enemy_rect.centery))
+                            self.particles.burst(enemy_rect.centerx, enemy_rect.centery, count=20, color=COLOR_CYAN, speed=140.0, size=3.0)
+                            self.popups.append(FloatingPopup(enemy_rect.centerx, enemy_rect.top - 22, "★ RELÍQUIA! ★", COLOR_CYAN, 0.95, 0.95))
+                        elif random.random() < BaseCitadelEnemy.HEART_DROP_CHANCE:
                             self.hearts.append(HeartPickup(float(enemy_rect.centerx), float(enemy_rect.centery)))
                         continue
 
@@ -855,11 +904,14 @@ class Stage04Castlevania(BaseStage):
         if self.secret_wall_broken:
             self._draw_secret_portal(surface, cam_x, cam_y)
 
-        # 4. Collectible Heart Pickups, Unique Double Jump Relic & Floating Fourth Cosmic Seal
+        # 4. Collectible Heart Pickups, Dropped Double Jump Relic & Floating Fourth Cosmic Seal
         for heart in self.hearts:
             heart.draw(surface, cam_x, cam_y)
-        if not self.double_jump_collected:
-            self._draw_double_jump_relic(surface, cam_x, cam_y)
+        if self.double_jump_pickup is not None:
+            self.double_jump_pickup.draw(surface, cam_x, cam_y)
+            px = int(self.double_jump_pickup.x - cam_x)
+            py = int(self.double_jump_pickup.y - 34 - cam_y)
+            TextRenderer.draw_text(surface, "★ PULO DUPLO ★", px, py, size=11, color=COLOR_CYAN, align="center")
         if self.boss_defeated and not self.seal_collected:
             self._draw_fourth_seal(surface, cam_x, cam_y)
 
@@ -1048,13 +1100,6 @@ class Stage04Castlevania(BaseStage):
             col = COLOR_CYAN if cp.is_active else COLOR_GOLD
             pygame.draw.circle(surface, col, (map_x + cp.tile_x, map_y + cp.tile_y), 2)
 
-        # Draw single unique Double Jump Relic beacon on Mini-Map until collected
-        if not self.double_jump_collected:
-            rtx = int(self.level.double_jump_relic_pos[0] // TILE_SIZE)
-            rty = int(self.level.double_jump_relic_pos[1] // TILE_SIZE)
-            relic_col = COLOR_CYAN if int(self.anim_time * 5.0) % 2 == 0 else COLOR_GOLD
-            pygame.draw.circle(surface, relic_col, (map_x + rtx, map_y + rty), 2)
-
         # Draw pulsing Player Marker
         ptx = max(0, min(MAP_COLS - 1, int(self.player.x // TILE_SIZE)))
         pty = max(0, min(MAP_ROWS - 1, int((self.player.y - 12) // TILE_SIZE)))
@@ -1182,36 +1227,6 @@ class Stage04Castlevania(BaseStage):
             TextRenderer.draw_text(surface, "★ [▲ / E] PORTAL SECRETO (LOBBY) ★", cx, portal.top - 18, size=12, color=COLOR_GOLD, align="center")
         else:
             TextRenderer.draw_text(surface, "FENDA SECRETA", cx, portal.top - 16, size=11, color=COLOR_PURPLE, align="center")
-
-    def _draw_double_jump_relic(self, surface: pygame.Surface, cam_x: int, cam_y: int):
-        """Renders the single unique Winged Relic (Double Jump Upgrade) on the high Rooftop Rafters."""
-        bob = math.sin(self.anim_time * 4.5) * 4.0
-        rx = int(self.level.double_jump_relic_pos[0] - cam_x)
-        ry = int(self.level.double_jump_relic_pos[1] + bob - cam_y)
-        if rx < -40 or rx > INTERNAL_WIDTH + 40 or ry < -40 or ry > INTERNAL_HEIGHT + 40:
-            return
-
-        # Glowing cyan-gold relic aura
-        halo = pygame.Surface((46, 46), pygame.SRCALPHA)
-        alpha = int(95 + math.sin(self.anim_time * 6.0) * 35)
-        pygame.draw.circle(halo, (70, 225, 255, alpha), (23, 23), 20)
-        pygame.draw.circle(halo, (255, 215, 90, alpha // 2), (23, 23), 13)
-        surface.blit(halo, (rx - 23, ry - 23))
-
-        # Stylized twin angelic wings + golden feather core
-        wing_flap = int(math.sin(self.anim_time * 8.0) * 2)
-        left_wing = [(rx - 2, ry + 2), (rx - 14, ry - 6 - wing_flap), (rx - 11, ry + 4), (rx - 4, ry + 5)]
-        right_wing = [(rx + 2, ry + 2), (rx + 14, ry - 6 - wing_flap), (rx + 11, ry + 4), (rx + 4, ry + 5)]
-        pygame.draw.polygon(surface, COLOR_CYAN, left_wing)
-        pygame.draw.polygon(surface, COLOR_CYAN, right_wing)
-        pygame.draw.polygon(surface, COLOR_WHITE, left_wing, width=1)
-        pygame.draw.polygon(surface, COLOR_WHITE, right_wing, width=1)
-
-        core = [(rx, ry - 7), (rx + 5, ry), (rx, ry + 7), (rx - 5, ry)]
-        pygame.draw.polygon(surface, COLOR_GOLD, core)
-        pygame.draw.circle(surface, COLOR_WHITE, (rx, ry), 2)
-
-        TextRenderer.draw_text(surface, "★ PULO DUPLO ★", rx, ry - 24, size=11, color=COLOR_CYAN, align="center")
 
     def _draw_fourth_seal(self, surface: pygame.Surface, cam_x: int, cam_y: int):
         """Renders the floating Fourth Cosmic Seal hovering in the Boss Chamber after victory."""
