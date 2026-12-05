@@ -167,6 +167,7 @@ class Stage04Castlevania(BaseStage):
 
     SECRET_WALL_MAX_HP = 3
     SEAL_PICKUP_RADIUS = 26.0
+    RELIC_PICKUP_RADIUS = 24.0
 
     # Gothic Citadel Palette
     COLOR_SKY_TOP = (14, 10, 24)
@@ -219,6 +220,7 @@ class Stage04Castlevania(BaseStage):
         self.boss_gate_locked = False
         self.boss_defeated = False
         self.seal_collected = False
+        self.double_jump_collected = False
         self.secret_wall_hp = self.SECRET_WALL_MAX_HP
         self.secret_wall_broken = False
         self.secret_wall_flash = 0.0
@@ -285,12 +287,14 @@ class Stage04Castlevania(BaseStage):
         return surf
 
     def _reset_full_stage(self):
-        """Resets entire Stage 4 including checkpoints, boss, seal, and secret wall."""
+        """Resets entire Stage 4 including checkpoints, double jump relic, boss, seal, and secret wall."""
         self.level = build_citadel_level()
         self.respawn_pos = self.level.spawn_pos
         self.active_checkpoint_name = "ENTRADA"
         self.boss_defeated = False
         self.seal_collected = False
+        self.double_jump_collected = False
+        self.player.has_double_jump = False
         self.secret_wall_hp = self.SECRET_WALL_MAX_HP
         self.secret_wall_broken = False
         self.secret_wall_flash = 0.0
@@ -300,8 +304,8 @@ class Stage04Castlevania(BaseStage):
         self.trigger_banner("CIDADELA DOS ESQUECIDOS — PÁTIO DA ENTRADA", COLOR_GOLD, duration=2.2)
 
     def _respawn_at_checkpoint(self, announce: bool = True):
-        """Respawns the hero at the latest activated Checkpoint with full HP and fresh enemies/candles."""
-        self.player.reset(*self.respawn_pos)
+        """Respawns the hero at the latest activated Checkpoint with full HP and preserved upgrades."""
+        self.player.reset(*self.respawn_pos, keep_upgrades=True)
         self.player_hp = self.PLAYER_MAX_HP
         self.invulnerable_timer = 0.0
         self.is_dead = False
@@ -401,8 +405,9 @@ class Stage04Castlevania(BaseStage):
             self.particles,
         )
 
-        # 2. Check Checkpoints, Spikes, Zone Transitions & Boss Lock-In Trigger
+        # 2. Check Checkpoints, Double Jump Relic, Spikes, Zone Transitions & Boss Lock-In Trigger
         self._update_checkpoints()
+        self._update_double_jump_relic(dt)
         self._update_hazards()
         self._update_zones()
         self._check_boss_trigger()
@@ -607,6 +612,29 @@ class Stage04Castlevania(BaseStage):
             self.particles.burst(sx, sy, count=36, color=COLOR_GOLD, speed=175.0, size=4.0)
             self.particles.burst(sx, sy, count=24, color=COLOR_RED, speed=145.0, size=3.5)
             self.particles.burst(sx, sy, count=18, color=COLOR_CYAN, speed=120.0, size=3.0)
+
+    def _update_double_jump_relic(self, dt: float):
+        """Updates the single unique Double Jump Relic on the Citadel rooftops and handles pickup."""
+        if self.double_jump_collected:
+            return
+
+        rx, ry = self.level.double_jump_relic_pos
+        if random.random() < 0.22:
+            col = COLOR_CYAN if random.random() < 0.65 else COLOR_GOLD
+            self.particles.burst(rx + random.uniform(-10, 10), ry + random.uniform(-10, 10), count=1, color=col, speed=28.0, size=2.0)
+
+        dist = math.hypot(self.player.x - rx, (self.player.y - 13.0) - ry)
+        if dist <= self.RELIC_PICKUP_RADIUS:
+            self.double_jump_collected = True
+            self.player.has_double_jump = True
+            self.player.air_jumps_remaining = 1
+            self.player.jump_buffer_timer = 0.0
+            self.hitstop = self.HITSTOP_FINISHER
+            self.shake.trigger(duration=0.28, magnitude=4.5)
+            self.particles.burst(rx, ry, count=28, color=COLOR_CYAN, speed=165.0, size=3.5)
+            self.particles.burst(rx, ry, count=18, color=COLOR_GOLD, speed=135.0, size=3.0)
+            self.popups.append(FloatingPopup(rx, ry - 18, "★ PULO DUPLO! ★", COLOR_CYAN, 1.1, 1.1))
+            self.trigger_banner("★ UPGRADE OBTIDO: PULO DUPLO! (APERTE Z NO AR) ★", COLOR_CYAN, duration=3.0)
 
     def _update_checkpoints(self):
         """Activates Sealing Brazier checkpoints on contact, healing and saving respawn position."""
@@ -827,9 +855,11 @@ class Stage04Castlevania(BaseStage):
         if self.secret_wall_broken:
             self._draw_secret_portal(surface, cam_x, cam_y)
 
-        # 4. Collectible Heart Pickups & Floating Fourth Cosmic Seal
+        # 4. Collectible Heart Pickups, Unique Double Jump Relic & Floating Fourth Cosmic Seal
         for heart in self.hearts:
             heart.draw(surface, cam_x, cam_y)
+        if not self.double_jump_collected:
+            self._draw_double_jump_relic(surface, cam_x, cam_y)
         if self.boss_defeated and not self.seal_collected:
             self._draw_fourth_seal(surface, cam_x, cam_y)
 
@@ -1018,6 +1048,13 @@ class Stage04Castlevania(BaseStage):
             col = COLOR_CYAN if cp.is_active else COLOR_GOLD
             pygame.draw.circle(surface, col, (map_x + cp.tile_x, map_y + cp.tile_y), 2)
 
+        # Draw single unique Double Jump Relic beacon on Mini-Map until collected
+        if not self.double_jump_collected:
+            rtx = int(self.level.double_jump_relic_pos[0] // TILE_SIZE)
+            rty = int(self.level.double_jump_relic_pos[1] // TILE_SIZE)
+            relic_col = COLOR_CYAN if int(self.anim_time * 5.0) % 2 == 0 else COLOR_GOLD
+            pygame.draw.circle(surface, relic_col, (map_x + rtx, map_y + rty), 2)
+
         # Draw pulsing Player Marker
         ptx = max(0, min(MAP_COLS - 1, int(self.player.x // TILE_SIZE)))
         pty = max(0, min(MAP_ROWS - 1, int((self.player.y - 12) // TILE_SIZE)))
@@ -1047,9 +1084,18 @@ class Stage04Castlevania(BaseStage):
             pygame.draw.rect(surface, seg_col, (seg_x, seg_y, 13, 12), border_radius=2)
             pygame.draw.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (seg_x, seg_y, 13, 12), width=1, border_radius=2)
 
-        # State tag beside HP bar
+        # State tag beside HP bar (+ Double Jump Relic badge once unlocked!)
         state_col = COLOR_CYAN if (self.player.is_dashing or self.player.is_dash_jumping) else COLOR_LIGHT_GRAY
         TextRenderer.draw_text(surface, self.player.state_label, 145, 34, size=11, color=state_col)
+        if self.double_jump_collected:
+            TextRenderer.draw_panel(
+                surface,
+                pygame.Rect(232, 10, 96, 22),
+                bg_color=(14, 24, 34),
+                border_color=COLOR_CYAN,
+                border_width=1,
+            )
+            TextRenderer.draw_text(surface, "★ PULO DUPLO", 280, 15, size=11, color=COLOR_CYAN, align="center")
 
         # 2. Top-Right Live 3-Hit Combo Gauge
         combo_x = INTERNAL_WIDTH - 196
@@ -1136,6 +1182,36 @@ class Stage04Castlevania(BaseStage):
             TextRenderer.draw_text(surface, "★ [▲ / E] PORTAL SECRETO (LOBBY) ★", cx, portal.top - 18, size=12, color=COLOR_GOLD, align="center")
         else:
             TextRenderer.draw_text(surface, "FENDA SECRETA", cx, portal.top - 16, size=11, color=COLOR_PURPLE, align="center")
+
+    def _draw_double_jump_relic(self, surface: pygame.Surface, cam_x: int, cam_y: int):
+        """Renders the single unique Winged Relic (Double Jump Upgrade) on the high Rooftop Rafters."""
+        bob = math.sin(self.anim_time * 4.5) * 4.0
+        rx = int(self.level.double_jump_relic_pos[0] - cam_x)
+        ry = int(self.level.double_jump_relic_pos[1] + bob - cam_y)
+        if rx < -40 or rx > INTERNAL_WIDTH + 40 or ry < -40 or ry > INTERNAL_HEIGHT + 40:
+            return
+
+        # Glowing cyan-gold relic aura
+        halo = pygame.Surface((46, 46), pygame.SRCALPHA)
+        alpha = int(95 + math.sin(self.anim_time * 6.0) * 35)
+        pygame.draw.circle(halo, (70, 225, 255, alpha), (23, 23), 20)
+        pygame.draw.circle(halo, (255, 215, 90, alpha // 2), (23, 23), 13)
+        surface.blit(halo, (rx - 23, ry - 23))
+
+        # Stylized twin angelic wings + golden feather core
+        wing_flap = int(math.sin(self.anim_time * 8.0) * 2)
+        left_wing = [(rx - 2, ry + 2), (rx - 14, ry - 6 - wing_flap), (rx - 11, ry + 4), (rx - 4, ry + 5)]
+        right_wing = [(rx + 2, ry + 2), (rx + 14, ry - 6 - wing_flap), (rx + 11, ry + 4), (rx + 4, ry + 5)]
+        pygame.draw.polygon(surface, COLOR_CYAN, left_wing)
+        pygame.draw.polygon(surface, COLOR_CYAN, right_wing)
+        pygame.draw.polygon(surface, COLOR_WHITE, left_wing, width=1)
+        pygame.draw.polygon(surface, COLOR_WHITE, right_wing, width=1)
+
+        core = [(rx, ry - 7), (rx + 5, ry), (rx, ry + 7), (rx - 5, ry)]
+        pygame.draw.polygon(surface, COLOR_GOLD, core)
+        pygame.draw.circle(surface, COLOR_WHITE, (rx, ry), 2)
+
+        TextRenderer.draw_text(surface, "★ PULO DUPLO ★", rx, ry - 24, size=11, color=COLOR_CYAN, align="center")
 
     def _draw_fourth_seal(self, surface: pygame.Surface, cam_x: int, cam_y: int):
         """Renders the floating Fourth Cosmic Seal hovering in the Boss Chamber after victory."""

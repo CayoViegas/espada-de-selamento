@@ -41,6 +41,7 @@ class CitadelPlayer:
     GRAVITY = 920.0
     MAX_FALL_SPEED = 420.0
     JUMP_VELOCITY = -345.0
+    DOUBLE_JUMP_VELOCITY = -325.0
     JUMP_CUT_MULTIPLIER = 0.48
 
     # Forgiving Platformer Timers
@@ -107,11 +108,13 @@ class CitadelPlayer:
         self.vy = 0.0
         self.facing = 1  # 1 = right, -1 = left
 
-        # Ground & Wall State
+        # Ground, Double Jump Upgrade & Wall State
         self.is_grounded = False
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
         self.drop_through_timer = 0.0
+        self.has_double_jump = False
+        self.air_jumps_remaining = 0
 
         self.is_wall_sliding = False
         self.wall_dir = 0  # -1 = left wall, +1 = right wall
@@ -139,8 +142,8 @@ class CitadelPlayer:
         # Animation & Telemetry
         self.anim_time = 0.0
 
-    def reset(self, x: float | None = None, y: float | None = None):
-        """Resets player physics, mobility, and combo state."""
+    def reset(self, x: float | None = None, y: float | None = None, keep_upgrades: bool = True):
+        """Resets player physics, mobility, and combo state (preserving Double Jump on checkpoint respawn)."""
         self.x = self.spawn_x if x is None else x
         self.y = self.spawn_y if y is None else y
         self.vx = 0.0
@@ -151,6 +154,9 @@ class CitadelPlayer:
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
         self.drop_through_timer = 0.0
+        if not keep_upgrades:
+            self.has_double_jump = False
+        self.air_jumps_remaining = 1 if self.has_double_jump else 0
 
         self.is_wall_sliding = False
         self.wall_dir = 0
@@ -287,12 +293,13 @@ class CitadelPlayer:
                 self.is_dashing = False
                 self.dash_cooldown_timer = self.DASH_COOLDOWN
 
-        # 3. Handle Wall-Jump and Normal/Dash Jump
+        # 3. Handle Wall-Jump, Normal/Dash Jump, and Mid-Air Double Jump (when Relic unlocked!)
         if self.jump_buffer_timer > 0:
             if self.is_wall_sliding:
                 # Iconic Mega Man X/Zero Wall-Jump (and Wall Dash-Jump if holding A!)
                 self.jump_buffer_timer = 0.0
                 self.is_wall_sliding = False
+                self.air_jumps_remaining = 1 if self.has_double_jump else 0
                 kick_dir = -self.wall_dir
                 self.facing = kick_dir
                 if dash_held:
@@ -319,6 +326,17 @@ class CitadelPlayer:
                 else:
                     self.is_dash_jumping = False
                     particles.burst(self.x, self.y - 2, count=5, color=COLOR_WHITE, speed=50.0, size=2.0)
+
+            elif self.has_double_jump and self.air_jumps_remaining > 0:
+                # Relic Upgrade: Mid-Air Double Jump with glowing wing burst!
+                self.jump_buffer_timer = 0.0
+                self.air_jumps_remaining -= 1
+                self.vy = self.DOUBLE_JUMP_VELOCITY
+                if move_dir != 0:
+                    self.facing = move_dir
+                self.afterimages.append(Afterimage(self.x, self.y, self.facing, self.AFTERIMAGE_LIFETIME, self.AFTERIMAGE_LIFETIME))
+                particles.burst(self.x, self.y - 2, count=12, color=COLOR_CYAN, speed=110.0, size=2.5)
+                particles.burst(self.x, self.y - 2, count=6, color=COLOR_GOLD, speed=85.0, size=2.0)
 
         # Variable jump height cut when releasing Z early
         if jump_released and self.vy < 0:
@@ -429,11 +447,12 @@ class CitadelPlayer:
                     self.is_dash_jumping = False
                     break
 
-        # Trigger coyote time if walking off a ledge without jumping
+        # Trigger coyote time if walking off a ledge without jumping, and refresh air jump on landing
         if was_grounded and not self.is_grounded and self.vy >= 0:
             self.coyote_timer = self.COYOTE_TIME
         elif self.is_grounded:
             self.coyote_timer = self.COYOTE_TIME
+            self.air_jumps_remaining = 1 if self.has_double_jump else 0
 
     def _update_wall_slide(self, move_dir: int, solids: list[pygame.Rect], particles: ParticleEmitter):
         """Checks if player is pressing into an adjacent solid wall while airborne."""
