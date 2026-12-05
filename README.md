@@ -65,4 +65,5 @@ python main.py
 | **Stage 3: Floresta dos Ecos** | Labirinto *Bomberman* | `Setas / WASD`: Grid • `Espaço / Z / X`: Runa de Luz |
 | **Stage 4: Cidadela dos Esquecidos** | *Castlevania / Mega Man X-Zero* | `Setas`: Mover • `Z`: Pulo / Wall-Jump • `▼+Z`: Descer • `X`: Combo / Giro Aéreo • `A`: Dash |
 | **Stage 5: Colina da Floresta** | *Action-Pong Boss Battle* | `▲ / ▼`: Mover • `X / Espaço`: Super Smash (Crítico na Cabeça) • `Z / Shift`: Dash Vertical |
+| **Stage 6: Pináculo da Torre** | *Tower Defense (Old One's Army)* | `Setas / AD`: Mover • `Z / Espaço`: Pular • `X / J`: Espada • `1 / E`: Torreta • `2 / 3`: Espadas Voadoras • `Enter`: Pular Espera |
 | **Secret 2: O Hipercubo Fraturado** | Plataforma + *Level Shifter* 2x3 | `WASD / Setas`: Mover • `Espaço / W`: Pular • `TAB / Shift`: Modo Shifter |

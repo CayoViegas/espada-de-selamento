@@ -18,8 +18,10 @@ class GameState:
             "stage_03_cleared": False,
             "stage_04_cleared": False,
             "stage_05_cleared": False,
+            "stage_06_cleared": False,
             "secret_02_cleared": False,
             "secret_01_unlocked": False,
+            "secret_03_unlocked": False,
         }
         self.last_stage_id = "lobby"
 

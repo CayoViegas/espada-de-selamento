@@ -175,10 +175,17 @@ class LobbyStage(BaseStage):
                 self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
                 self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
         elif previous_stage_id == "stage_06":
-            self.player_x, self.player_y = 540.0, 135.0
-            if self.game_state.flags.get("stage_06_cleared", False):
-                self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
-                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
+            if self.game_state.flags.pop("stage_06_secret_warp", False):
+                # Arrived via the hidden opened Tower Doors -> place right beside Secret 3 pedestal!
+                self.player_x, self.player_y = 460.0, 222.0
+                self.facing = (0, 1)
+                self.particles.burst(self.player_x, self.player_y, count=26, color=COLOR_ORANGE, speed=95.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=18, color=COLOR_PURPLE, speed=75.0, size=2.5)
+            else:
+                self.player_x, self.player_y = 540.0, 135.0
+                if self.game_state.flags.get("stage_06_cleared", False):
+                    self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
+                    self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
         elif previous_stage_id == "secret_02":
             self.player_x, self.player_y = 480.0, 200.0
 
