@@ -452,8 +452,7 @@ class Stage03Bomber(BaseStage):
     def _collect_third_seal(self, seal_px: float, seal_py: float):
         """Awards the Third Cosmic Seal, updates global GameState, and triggers victory celebration."""
         self.seal_collected = True
-        self.game_state.seals_collected = max(self.game_state.seals_collected, 3)
-        self.game_state.flags["stage_03_cleared"] = True
+        self.game_state.collect_seal("stage_03")
 
         self.shake.trigger(duration=0.38, magnitude=5.5)
         self.particles.burst(seal_px, seal_py, count=36, color=COLOR_GOLD, speed=165.0, size=4.0)

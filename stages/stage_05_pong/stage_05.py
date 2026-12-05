@@ -852,8 +852,7 @@ class Stage05Pong(BaseStage):
         pickup_rect = self.get_paddle_rect().inflate(self.SEAL_PICKUP_INFLATE_X, self.SEAL_PICKUP_INFLATE_Y)
         if pickup_rect.collidepoint(int(self.seal_x), int(self.seal_y)):
             self.seal_collected = True
-            self.game_state.seals_collected = max(self.game_state.seals_collected, 5)
-            self.game_state.flags["stage_05_cleared"] = True
+            self.game_state.collect_seal("stage_05")
             self.game_state.unlocked_stages.add("stage_06")
             self.shake.trigger(duration=0.38, magnitude=5.5)
             self.particles.burst(self.seal_x, self.seal_y, count=36, color=COLOR_GOLD, speed=180.0, size=4.0)

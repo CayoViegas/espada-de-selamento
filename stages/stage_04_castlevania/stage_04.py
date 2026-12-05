@@ -634,8 +634,7 @@ class Stage04Castlevania(BaseStage):
         dist = math.hypot(self.player.x - sx, (self.player.y - 13.0) - sy)
         if dist < self.SEAL_PICKUP_RADIUS:
             self.seal_collected = True
-            self.game_state.seals_collected = max(self.game_state.seals_collected, 4)
-            self.game_state.flags["stage_04_cleared"] = True
+            self.game_state.collect_seal("stage_04")
             self.shake.trigger(duration=0.36, magnitude=5.5)
             self.particles.burst(sx, sy, count=36, color=COLOR_GOLD, speed=175.0, size=4.0)
             self.particles.burst(sx, sy, count=24, color=COLOR_RED, speed=145.0, size=3.5)

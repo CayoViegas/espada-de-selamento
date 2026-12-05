@@ -871,8 +871,7 @@ class Stage06TowerDefense(BaseStage):
             dist = math.hypot(self.player_x - self.TOWER_X, (self.player_y - 14.0) - self.seal_y)
             if dist <= self.SEAL_PICKUP_RADIUS:
                 self.seal_collected = True
-                self.game_state.seals_collected = max(self.game_state.seals_collected, 6)
-                self.game_state.flags["stage_06_cleared"] = True
+                self.game_state.collect_seal("stage_06")
                 self.game_state.unlocked_stages.add("stage_07")
                 self.shake.trigger(duration=0.38, magnitude=5.5)
                 self.particles.burst(self.TOWER_X, self.seal_y, count=40, color=COLOR_GOLD, speed=185.0, size=4.0)

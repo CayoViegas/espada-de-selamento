@@ -398,8 +398,7 @@ class Stage02Timing(BaseStage):
         )
         if interact_pressed and not self.seal_collected:
             self.seal_collected = True
-            self.game_state.seals_collected = max(self.game_state.seals_collected, 2)
-            self.game_state.flags["stage_02_cleared"] = True
+            self.game_state.collect_seal("stage_02")
             self.shake.trigger(0.35, 6.0)
             self.particles.burst(seal_x, seal_y, count=40, color=COLOR_GOLD, speed=180.0, size=4.0)
 

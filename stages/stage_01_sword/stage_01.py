@@ -613,8 +613,7 @@ class Stage01Sword(BaseStage):
                 altar_rect = pygame.Rect(INTERNAL_WIDTH // 2 - 24, 130, 48, 36)
                 if player_rect.colliderect(altar_rect):
                     self.is_stage_cleared = True
-                    self.game_state.seals_collected = max(self.game_state.seals_collected, 1)
-                    self.game_state.flags["stage_01_cleared"] = True
+                    self.game_state.collect_seal("stage_01")
                     self.shake.trigger(0.35, 5.0)
                     self.particles.burst(altar_rect.centerx, altar_rect.centery, count=40, color=COLOR_GOLD, speed=160.0, size=4.0)
 

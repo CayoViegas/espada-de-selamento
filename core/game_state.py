@@ -10,7 +10,7 @@ class GameState:
     def __init__(self):
         self.player_max_hp = self.DEFAULT_MAX_HP
         self.player_hp = self.DEFAULT_MAX_HP
-        self.seals_collected = 0
+        self.collected_seals: set[str] = set()
         self.unlocked_stages = {"stage_01", "secret_02"}
         self.flags = {
             "stage_01_cleared": False,
@@ -19,11 +19,22 @@ class GameState:
             "stage_04_cleared": False,
             "stage_05_cleared": False,
             "stage_06_cleared": False,
+            "stage_07_cleared": False,
             "secret_02_cleared": False,
             "secret_01_unlocked": False,
             "secret_03_unlocked": False,
         }
         self.last_stage_id = "lobby"
+
+    @property
+    def seals_collected(self) -> int:
+        """Returns the exact count of unique Cosmic Seals earned across any play order."""
+        return len(self.collected_seals)
+
+    def collect_seal(self, stage_id: str):
+        """Records a unique Cosmic Seal for the given stage without double-counting."""
+        self.collected_seals.add(stage_id)
+        self.flags[f"{stage_id}_cleared"] = True
 
     def reset_for_stage(self):
         """Restores health and basic conditions when testing a new stage."""
