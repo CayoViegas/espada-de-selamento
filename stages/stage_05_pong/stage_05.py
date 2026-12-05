@@ -667,23 +667,94 @@ class Stage05Pong(BaseStage):
         self.orbs = alive_orbs
 
     def _update_shadow_bolts(self, dt: float):
-        """Updates hazardous Shadow Bolts: damages Hero on contact; dissolves harmlessly on City shield."""
+        """
+        Updates Shadow Bolts:
+        - Incoming bolts can be COUNTER-SMASHED rightward during a timed Super Smash (X/SPACE)!
+        - Touching an incoming bolt without Smash damages Hero HP (-1).
+        - Reflected Smash bolts deal the SAME damage as a Super Smashed Orb:
+          Head Critical (-3 HP + stun) or Body Goal (-1 HP)!
+        - Dodged bolts dissolve harmlessly on the City Shield.
+        """
         hero_rect = self.get_paddle_rect()
+        smash_rect = self.get_smash_rect()
+        dragon_head_rect = self.dragon.get_head_rect()
         alive_bolts: list[ShadowBolt] = []
 
         for bolt in self.shadow_bolts:
             bolt.update(dt, self.ARENA_TOP, self.ARENA_BOTTOM, self.particles)
             bolt_rect = bolt.get_rect()
 
-            # Contact with Hero -> Damages Hero HP!
-            if bolt_rect.colliderect(hero_rect):
-                if self.hero_invuln_timer <= 0:
-                    bolt.is_destroyed = True
-                    self._damage_hero()
-                    continue
+            # 1. Incoming Shadow Bolt vs Hero Super Smash Counter or Contact Damage
+            if bolt.vx < 0:
+                if self.is_smashing and bolt_rect.colliderect(smash_rect):
+                    # High-risk, high-reward Super Smash Counter on Shadow Bolt!
+                    offset_norm = (bolt.y - self.player_y) / (self.PADDLE_HEIGHT * 0.5)
+                    offset_norm = max(-1.0, min(1.0, offset_norm))
+                    out_angle = offset_norm * self.MAX_BOUNCE_ANGLE_RAD
 
-            # Passed safely behind Hero -> Dissipates harmlessly on City's light barrier!
-            if bolt.x <= self.CITY_WALL_X:
+                    bolt.x = self.PLAYER_X + self.PADDLE_WIDTH * 0.5 + bolt.WIDTH * 0.5 + 2.0
+                    bolt.deflect_right_smash(out_angle)
+                    self.deflect_count += 1
+                    self.smash_count += 1
+                    self.hitstop = self.HITSTOP_SMASH
+                    self.shake.trigger(duration=0.16, magnitude=4.2)
+                    self.particles.burst(bolt.x, bolt.y, count=22, color=COLOR_GOLD, speed=175.0, size=3.5)
+                    self.particles.burst(bolt.x, bolt.y, count=10, color=COLOR_ORANGE, speed=135.0, size=2.5)
+                    self.callouts.append(FloatingCallout(bolt.x + 30, bolt.y - 18, "★ CONTRA-SMASH! ★", COLOR_GOLD, 0.78))
+                elif bolt_rect.colliderect(hero_rect):
+                    if self.hero_invuln_timer <= 0:
+                        bolt.is_destroyed = True
+                        self._damage_hero()
+                        continue
+
+            # 2. Counter-Smashed Shadow Bolt hitting Dragon's Head -> Critical Hit (-3 HP)!
+            if bolt.vx > 0 and bolt_rect.colliderect(dragon_head_rect):
+                bolt.is_destroyed = True
+                self.head_crit_count += 1
+                is_lethal = self.dragon.take_head_critical()
+                self.hitstop = self.HITSTOP_CRIT
+                self.shake.trigger(duration=0.28, magnitude=6.0)
+                self.particles.burst(bolt.x, bolt.y, count=30, color=COLOR_GOLD, speed=195.0, size=3.5)
+                self.particles.burst(bolt.x, bolt.y, count=18, color=COLOR_RED, speed=160.0, size=3.0)
+                self.callouts.append(
+                    FloatingCallout(
+                        self.dragon.HEAD_X - 42,
+                        self.dragon.head_y - 24,
+                        f"★ CRÍTICO NA CABEÇA! -{ShadowDragon.HEAD_CRIT_DAMAGE} ★",
+                        COLOR_GOLD,
+                        0.95,
+                    )
+                )
+                if is_lethal:
+                    self._on_dragon_defeated()
+                    return
+                continue
+
+            # 3. Counter-Smashed Shadow Bolt slipping past Dragon's Head into Body -> Goal (-1 HP)!
+            if bolt.vx > 0 and bolt.x + bolt.WIDTH * 0.5 >= self.dragon.BODY_GOAL_X:
+                bolt.is_destroyed = True
+                self.body_goal_count += 1
+                is_lethal = self.dragon.take_body_goal()
+                self.hitstop = 2
+                self.shake.trigger(duration=0.16, magnitude=4.0)
+                self.particles.burst(self.dragon.BODY_GOAL_X - 4, bolt.y, count=18, color=COLOR_ORANGE, speed=150.0, size=3.0)
+                self.particles.burst(self.dragon.BODY_GOAL_X - 4, bolt.y, count=10, color=COLOR_GOLD, speed=120.0, size=2.5)
+                self.callouts.append(
+                    FloatingCallout(
+                        self.dragon.BODY_GOAL_X - 54,
+                        bolt.y - 14,
+                        f"GOL NO CORPO! -{ShadowDragon.BODY_GOAL_DAMAGE}",
+                        COLOR_CYAN,
+                        0.75,
+                    )
+                )
+                if is_lethal:
+                    self._on_dragon_defeated()
+                    return
+                continue
+
+            # 4. Dodged incoming bolt -> Dissipates harmlessly on City's light barrier!
+            if bolt.vx < 0 and bolt.x <= self.CITY_WALL_X:
                 bolt.is_destroyed = True
                 self.particles.burst(self.CITY_WALL_X + 4, bolt.y, count=8, color=COLOR_PURPLE, speed=75.0, size=2.0)
                 continue
@@ -967,18 +1038,18 @@ class Stage05Pong(BaseStage):
             pygame.draw.rect(surface, col, (sx, 26, 14, 10), border_radius=2)
             pygame.draw.rect(surface, COLOR_WHITE if filled else COLOR_DARK_GRAY, (sx, 26, 14, 10), width=1, border_radius=2)
 
-        # Top-Center Compact Legend (Orange = Rebater | Purple = Desviar)
+        # Top-Center Compact Legend (Orange = Rebater | Purple = Desviar ou Smash!)
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(230, 6, 144, 40),
+            pygame.Rect(228, 6, 150, 40),
             bg_color=(16, 20, 30),
             border_color=(52, 68, 86),
             border_width=1,
         )
-        pygame.draw.circle(surface, COLOR_ORANGE, (242, 16), 4)
-        TextRenderer.draw_text(surface, "Orbe: REBATER", 252, 11, size=10, color=COLOR_GOLD)
-        pygame.draw.circle(surface, COLOR_PURPLE, (242, 32), 4)
-        TextRenderer.draw_text(surface, "Lança: DESVIAR", 252, 27, size=10, color=COLOR_PINK)
+        pygame.draw.circle(surface, COLOR_ORANGE, (240, 16), 4)
+        TextRenderer.draw_text(surface, "Orbe: REBATER", 249, 11, size=10, color=COLOR_GOLD)
+        pygame.draw.circle(surface, COLOR_PURPLE, (240, 32), 4)
+        TextRenderer.draw_text(surface, "Lança: DESVIAR/SMASH", 249, 27, size=10, color=COLOR_PINK)
 
         # Top-Right: Shadow Dragon Boss HP Bar
         self.dragon.draw_boss_hud(surface)

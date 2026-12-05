@@ -46,10 +46,13 @@ class DragonSpawn:
 
 
 class ShadowBolt:
-    """Hazardous dark-purple shadow spear fired by the Shadow Dragon; damages the Hero on contact."""
+    """Hazardous dark-purple shadow spear fired by the Shadow Dragon; dodge or counter with Super Smash!"""
     WIDTH = 22
     HEIGHT = 10
     BASE_SPEED = 235.0
+    SMASH_SPEED_MULT = 1.45
+    MAX_SPEED = 510.0
+    TRAIL_MAX_LEN = 7
 
     def __init__(self, x: float, y: float, angle_rad: float, speed: float | None = None):
         self.x = x
@@ -57,8 +60,11 @@ class ShadowBolt:
         self.speed = self.BASE_SPEED if speed is None else speed
         self.vx = math.cos(angle_rad) * self.speed
         self.vy = math.sin(angle_rad) * self.speed
+        self.is_reflected = False      # True when counter-deflected rightward via timed Super Smash!
+        self.is_super_smashed = False  # Always True when reflected -> deals Head Crit (-3) or Body Goal (-1)
         self.is_destroyed = False
         self.anim_time = 0.0
+        self.trail: list[tuple[float, float]] = []
 
     def get_rect(self) -> pygame.Rect:
         return pygame.Rect(
@@ -68,23 +74,36 @@ class ShadowBolt:
             self.HEIGHT,
         )
 
+    def deflect_right_smash(self, angle_rad: float):
+        """Counter-deflects the Shadow Bolt rightward as a blazing golden Super Smash spear."""
+        self.is_reflected = True
+        self.is_super_smashed = True
+        self.speed = min(self.MAX_SPEED, max(self.speed, self.BASE_SPEED) * self.SMASH_SPEED_MULT)
+        self.vx = abs(math.cos(angle_rad) * self.speed)
+        self.vy = math.sin(angle_rad) * self.speed
+
     def update(self, dt: float, top_y: float, bottom_y: float, particles: ParticleEmitter):
         """Advances shadow bolt and bounces cleanly off top/bottom wind rails."""
         if self.is_destroyed:
             return
         self.anim_time += dt
+        if self.is_reflected:
+            self.trail.append((self.x, self.y))
+            if len(self.trail) > self.TRAIL_MAX_LEN:
+                self.trail.pop(0)
         self.x += self.vx * dt
         self.y += self.vy * dt
 
         half_h = self.HEIGHT * 0.5
+        bounce_col = COLOR_GOLD if self.is_reflected else COLOR_PURPLE
         if self.y - half_h <= top_y:
             self.y = top_y + half_h
             self.vy = abs(self.vy)
-            particles.burst(self.x, top_y + 2, count=5, color=COLOR_PURPLE, speed=65.0, size=2.0)
+            particles.burst(self.x, top_y + 2, count=5, color=bounce_col, speed=65.0, size=2.0)
         elif self.y + half_h >= bottom_y:
             self.y = bottom_y - half_h
             self.vy = -abs(self.vy)
-            particles.burst(self.x, bottom_y - 2, count=5, color=COLOR_PURPLE, speed=65.0, size=2.0)
+            particles.burst(self.x, bottom_y - 2, count=5, color=bounce_col, speed=65.0, size=2.0)
 
     def draw(self, surface: pygame.Surface):
         if self.is_destroyed:
@@ -92,6 +111,32 @@ class ShadowBolt:
 
         cx, cy = int(self.x), int(self.y)
         flicker = int(math.sin(self.anim_time * 28.0) * 2)
+
+        if self.is_reflected:
+            # Blazing golden trail + right-pointing Super Smashed spear!
+            for idx, (tx, ty) in enumerate(self.trail):
+                ratio = (idx + 1) / max(1, len(self.trail))
+                r = max(2, int(6 * ratio))
+                t_surf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+                pygame.draw.circle(t_surf, (*COLOR_GOLD, int(140 * ratio)), (r + 1, r + 1), r)
+                surface.blit(t_surf, (int(tx - r - 1), int(ty - r - 1)))
+
+            aura = pygame.Surface((36, 22), pygame.SRCALPHA)
+            pygame.draw.ellipse(aura, (255, 185, 45, 130), (0, 0, 36, 22))
+            surface.blit(aura, (cx - 18, cy - 11))
+
+            spear_pts = [
+                (cx + 14, cy),               # Blazing front tip pointing RIGHT at the Dragon
+                (cx + 2, cy - 6 - flicker),  # Upper barb
+                (cx - 12, cy - 3),           # Upper tail
+                (cx - 7, cy),                # Tail notch
+                (cx - 12, cy + 3),           # Lower tail
+                (cx + 2, cy + 6 + flicker),  # Lower barb
+            ]
+            pygame.draw.polygon(surface, COLOR_ORANGE, spear_pts)
+            pygame.draw.polygon(surface, COLOR_GOLD, spear_pts, width=2)
+            pygame.draw.line(surface, COLOR_WHITE, (cx + 10, cy), (cx - 5, cy), 2)
+            return
 
         # Jagged dark-purple barbed spear pointing left (clear visual contrast vs round golden orbs!)
         aura = pygame.Surface((32, 20), pygame.SRCALPHA)
@@ -114,13 +159,13 @@ class ShadowBolt:
 
 class ShadowDragon:
     """Colossal Shadow Dragon boss whose head serves as the opposing Pong paddle across 3 phases."""
-    MAX_HP = 30
+    MAX_HP = 40
     HEAD_CRIT_DAMAGE = 3
     BODY_GOAL_DAMAGE = 1
 
-    # Phase HP Thresholds
-    PHASE_2_HP_THRESHOLD = 20
-    PHASE_3_HP_THRESHOLD = 10
+    # Phase HP Thresholds (scaled cleanly to 40 HP: P1=40..28, P2=27..14, P3=13..1)
+    PHASE_2_HP_THRESHOLD = 27
+    PHASE_3_HP_THRESHOLD = 13
     PHASE_TITLES = {
         1: "FASE I — DESPERTAR DAS SOMBRAS",
         2: "FASE II — FÚRIA ALADA!",
