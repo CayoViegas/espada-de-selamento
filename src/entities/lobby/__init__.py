@@ -1,0 +1,1 @@
+"""Lobby stage entities package."""
