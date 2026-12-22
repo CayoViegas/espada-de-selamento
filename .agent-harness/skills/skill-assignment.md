@@ -122,7 +122,7 @@ python-style
 
 ## Pygame / Anthology Architecture
 
-Apply when the task modifies `main.py`, `core/`, `shared/`, or `stages/` (rendering, game loop, input, state transitions, or stage mechanics).
+Apply when the task modifies `main.py` or `src/` (`src/core/`, `src/states/`, `src/shared/`, `src/entities/`, `src/systems/`, `src/scenes/` — rendering, game loop, input, state transitions, or stage mechanics).
 
 ```text
 pygame-architecture
