@@ -26,6 +26,7 @@ from src.scenes.stage_03_bomber.stage_03_scene import Stage03Bomber
 from src.scenes.stage_04_castlevania.stage_04_scene import Stage04Castlevania
 from src.scenes.stage_05_pong.stage_05_scene import Stage05Pong
 from src.scenes.stage_06_tower_defense.stage_06_scene import Stage06TowerDefense
+from src.scenes.stage_07_void_cave.stage_07_scene import Stage07VoidCave
 from src.scenes.secret_02_shifter.secret_02_scene import Secret02Shifter
 
 
@@ -59,6 +60,7 @@ class Engine:
         self.scene_manager.register_stage("stage_04", Stage04Castlevania)
         self.scene_manager.register_stage("stage_05", Stage05Pong)
         self.scene_manager.register_stage("stage_06", Stage06TowerDefense)
+        self.scene_manager.register_stage("stage_07", Stage07VoidCave)
         self.scene_manager.register_stage("secret_02", Secret02Shifter)
 
         # Start directly in the top-down lobby

@@ -261,6 +261,7 @@ class TestEngineAndStageSmoke(unittest.TestCase):
         "stage_04": "src.scenes.stage_04_castlevania.stage_04_scene",
         "stage_05": "src.scenes.stage_05_pong.stage_05_scene",
         "stage_06": "src.scenes.stage_06_tower_defense.stage_06_scene",
+        "stage_07": "src.scenes.stage_07_void_cave.stage_07_scene",
         "secret_02": "src.scenes.secret_02_shifter.secret_02_scene",
     }
 

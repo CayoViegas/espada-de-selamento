@@ -1,0 +1,93 @@
+{
+  "dialogues": {
+    "void_adept_encounter": {
+      "start_node_id": "greeting",
+      "nodes": {
+        "greeting": {
+          "speaker": "Adepto do Vazio",
+          "text": "Pare, portador da Espada de Selamento. O 7º Selo pertence ao Vazio. Por que eu deixaria você passar?",
+          "choices": [
+            {
+              "id": "deceive_seal",
+              "label": "Mentir: 'O Selo racha — vim reforçar a barreira do Vazio.'",
+              "next_node_id": "deception_check",
+              "required_item_id": null,
+              "consume_item": false,
+              "outcome": "continue",
+              "response_text": "O Adepto estreita os olhos sob o capuz..."
+            },
+            {
+              "id": "offer_coin",
+              "label": "Barganhar: Oferecer 1 Moeda da Sorte como tributo.",
+              "next_node_id": null,
+              "required_item_id": "lucky_coin",
+              "consume_item": true,
+              "outcome": "pacify",
+              "response_text": "O Adepto recolhe a Moeda da Sorte em silêncio e abre caminho para o Altar do 7º Selo."
+            },
+            {
+              "id": "offer_ration",
+              "label": "Barganhar: Oferecer 1 Carne Seca ao guardião faminto.",
+              "next_node_id": null,
+              "required_item_id": "ration",
+              "consume_item": true,
+              "outcome": "pacify",
+              "response_text": "Faminto há eras, o Adepto aceita a provisão e se afasta da passagem sem erguer o cajado."
+            },
+            {
+              "id": "challenge",
+              "label": "Ameaçar: 'Saia da frente ou a Espada de Selamento o cortará.'",
+              "next_node_id": null,
+              "required_item_id": null,
+              "consume_item": false,
+              "outcome": "combat",
+              "response_text": "O Adepto ergue o cajado rúnico! 'Então sangre pelo Vazio!'"
+            },
+            {
+              "id": "retreat",
+              "label": "Recuar lentamente para as sombras.",
+              "next_node_id": null,
+              "required_item_id": null,
+              "consume_item": false,
+              "outcome": "retreat",
+              "response_text": "Você dá passos para trás antes que o Adepto invoque sua maldição."
+            }
+          ]
+        },
+        "deception_check": {
+          "speaker": "Adepto do Vazio",
+          "text": "'Reforçar a barreira?' Ele observa sua lâmina brilhando com runas antigas. 'Prove que conhece o pacto.'",
+          "choices": [
+            {
+              "id": "recite_pact",
+              "label": "'Se o 7º Selo ruir sem controle, a caverna desaba sobre todos nós.'",
+              "next_node_id": null,
+              "required_item_id": null,
+              "consume_item": false,
+              "outcome": "pacify",
+              "response_text": "Convencido pela sua calma, o Adepto baixa o cajado e libera a passagem para o Altar."
+            },
+            {
+              "id": "bluff_fail",
+              "label": "'Não devo explicações a servos do Vazio!'",
+              "next_node_id": null,
+              "required_item_id": null,
+              "consume_item": false,
+              "outcome": "combat",
+              "response_text": "'Mentiroso!' O Adepto canaliza energia sombria e inicia o combate!"
+            },
+            {
+              "id": "step_back",
+              "label": "Encerrar a conversa e recuar.",
+              "next_node_id": null,
+              "required_item_id": null,
+              "consume_item": false,
+              "outcome": "retreat",
+              "response_text": "Você recua com cautela antes que a tensão vire batalha."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

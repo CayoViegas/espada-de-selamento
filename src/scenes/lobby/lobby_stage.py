@@ -93,6 +93,12 @@ class LobbyStage(BaseStage):
                 if self.game_state.flags.get("stage_06_cleared", False):
                     self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
                     self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
+        elif previous_stage_id == "stage_07":
+            self.player_x, self.player_y = 180.0, 222.0
+            self.facing = (0, -1)
+            if self.game_state.flags.get("stage_07_cleared", False):
+                self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
         elif previous_stage_id == "secret_02":
             self.player_x, self.player_y = 480.0, 200.0
 

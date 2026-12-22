@@ -66,4 +66,5 @@ python main.py
 | **Stage 4: Cidadela dos Esquecidos** | *Castlevania / Mega Man X-Zero* | `Setas`: Mover • `Z`: Pulo / Wall-Jump • `▼+Z`: Descer • `X`: Combo / Giro Aéreo • `A`: Dash |
 | **Stage 5: Colina da Floresta** | *Action-Pong Boss Battle* | `▲ / ▼`: Mover • `X / Espaço`: Super Smash (Crítico na Cabeça) • `Z / Shift`: Dash Vertical |
 | **Stage 6: Pináculo da Torre** | *Tower Defense (Old One's Army)* | `Setas / AD`: Mover • `Z / Espaço`: Pular • `X / J`: Espada • `1 / E`: Torreta • `2 / 3`: Espadas Voadoras • `Enter`: Pular Espera |
+| **Stage 7: Caverna do Vazio** | *Fear & Hunger* Survival Turn-Based | `WASD / Setas`: Mover / Menu • `E / Enter`: Interagir / Confirmar • `1`: Armadilha • `2`: Isca • `3`: Tocha • `4/5/6`: Itens • `I / TAB`: Mochila • `L`: Moeda da Sorte |
 | **Secret 2: O Hipercubo Fraturado** | Plataforma + *Level Shifter* 2x3 | `WASD / Setas`: Mover • `Espaço / W`: Pular • `TAB / Shift`: Modo Shifter |
