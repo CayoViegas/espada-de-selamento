@@ -204,7 +204,7 @@ def _check_exit_portal(stage) -> None:
 
     if stage.has_key:
         stage.is_level_cleared = True
-        stage.game_state.flags["secret_02_cleared"] = True
+        stage.game_state.collect_seal("secret_02")
         stage.shake.trigger(0.35, 5.0)
         stage.particles.burst(
             portal_x,

@@ -1,11 +1,13 @@
 """Headless characterization, regression, and unit tests for Secret Stage 2 (Level Shifter)."""
 import unittest
+from unittest.mock import patch
 import pygame
 
 from src.core.constants import INTERNAL_HEIGHT, INTERNAL_WIDTH
 from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
 from src.scenes.secret_02_shifter.secret_02_scene import Secret02Shifter
+from src.shared.ui.text_renderer import TextRenderer
 from src.states.game_state import GameState
 from tests.helpers import (
     clear_frame_keys,
@@ -337,7 +339,7 @@ class TestSecret02KeyAndPortalProgression(unittest.TestCase):
     def setUp(self):
         init_headless_pygame()
 
-    def test_portal_stays_locked_without_key_then_clears_without_adding_seal(self):
+    def test_portal_stays_locked_without_key_then_grants_seal_on_clear(self):
         stage, _, game_state, _ = _make_stage()
         exit_mod = stage.modules[5]
         key_mod = stage.modules[3]
@@ -353,6 +355,7 @@ class TestSecret02KeyAndPortalProgression(unittest.TestCase):
         self.assertFalse(stage.is_level_cleared)
         self.assertFalse(game_state.flags["secret_02_cleared"])
         self.assertEqual(game_state.seals_collected, 0)
+        self.assertNotIn("secret_02", game_state.collected_seals)
         self.assertIn("PORTAL TRANCADO", stage.warning_text)
 
         # Move player onto Hypercube Key in Module D
@@ -374,14 +377,103 @@ class TestSecret02KeyAndPortalProgression(unittest.TestCase):
 
         self.assertTrue(stage.is_level_cleared)
         self.assertTrue(game_state.flags["secret_02_cleared"])
-        # Secret 02 must NOT add to Cosmic Seals
-        self.assertEqual(game_state.seals_collected, 0)
-        self.assertEqual(game_state.collected_seals, set())
+        self.assertIn("secret_02", game_state.collected_seals)
+        self.assertEqual(game_state.seals_collected, 1)
+        self.assertEqual(GameState.TOTAL_SEALS, 7)
 
         # Further platforming ticks do not move player after clear
         cleared_x, cleared_y = stage.player_x, stage.player_y
         step_stage(stage, dt=1.0 / 60.0, ticks=5)
         self.assertEqual((stage.player_x, stage.player_y), (cleared_x, cleared_y))
+
+    def test_clearing_secret_02_twice_is_idempotent(self):
+        stage, _, game_state, inp = _make_stage()
+
+        for _ in range(2):
+            key_mod = stage.modules[3]
+            exit_mod = stage.modules[5]
+
+            key_x, key_y = key_mod.get_key_world_pos()
+            stage.player_x = key_x
+            stage.player_y = key_y
+            stage.vy = 0.0
+            stage.update(1.0 / 60.0)
+
+            portal_x, portal_y = exit_mod.get_portal_world_pos()
+            stage.player_x = portal_x
+            stage.player_y = portal_y
+            stage.vy = 0.0
+            stage.update(1.0 / 60.0)
+
+            self.assertTrue(stage.is_level_cleared)
+            self.assertEqual(game_state.seals_collected, 1)
+            self.assertEqual(game_state.collected_seals, {"secret_02"})
+            self.assertEqual(GameState.TOTAL_SEALS, 7)
+
+            # Reset stage via R and replay
+            press_keys(inp, pygame.K_r)
+            stage.update(1.0 / 60.0)
+            release_keys(inp, pygame.K_r)
+            clear_frame_keys(inp)
+
+    def test_victory_banner_communicates_seal_and_fits_virtual_screen(self):
+        from src.scenes.secret_02_shifter.secret_02_renderer import draw_hud
+
+        surface = make_surface()
+        screen_rect = pygame.Rect(0, 0, INTERNAL_WIDTH, INTERNAL_HEIGHT)
+        drawn_texts: list[tuple[str, pygame.Rect]] = []
+        drawn_panels: list[pygame.Rect] = []
+
+        orig_draw_text = TextRenderer.draw_text
+        orig_draw_panel = TextRenderer.draw_panel
+
+        def _spy_draw_text(surf, text, *args, **kwargs):
+            rect = orig_draw_text(surf, text, *args, **kwargs)
+            drawn_texts.append((text, rect))
+            return rect
+
+        def _spy_draw_panel(surf, rect, *args, **kwargs):
+            drawn_panels.append(rect.copy())
+            return orig_draw_panel(surf, rect, *args, **kwargs)
+
+        with (
+            patch.object(TextRenderer, "draw_text", side_effect=_spy_draw_text),
+            patch.object(TextRenderer, "draw_panel", side_effect=_spy_draw_panel),
+        ):
+            draw_hud(
+                surface,
+                is_shifter_mode=False,
+                has_key=True,
+                warning_text="",
+                warning_timer=0.0,
+                is_level_cleared=True,
+                grid_origin_y=45,
+                total_grid_h=278,
+            )
+
+        # Victory panel is the centered panel (last panel drawn when warning is empty)
+        self.assertGreaterEqual(len(drawn_panels), 3)
+        win_box = drawn_panels[-1]
+        self.assertTrue(screen_rect.contains(win_box))
+
+        texts = [text for text, _ in drawn_texts]
+        self.assertTrue(
+            any("SELO" in text.upper() for text in texts),
+            f"Expected seal reward message in victory banner, got: {texts}",
+        )
+        self.assertIn(
+            "[ESC] Voltar ao Santuário  |  [R] Jogar Novamente",
+            texts,
+        )
+
+        # Verify every text rendered inside the victory banner fits inside win_box and screen
+        for text, rect in drawn_texts:
+            if "HIPERCUBO" in text.upper() or "SELO" in text.upper() or "[ESC] Voltar ao Santuário" in text:
+                self.assertTrue(
+                    win_box.contains(rect),
+                    f"Victory banner text {text!r} ({rect}) overflows win_box ({win_box})",
+                )
+                self.assertTrue(screen_rect.contains(rect))
 
 
 class TestSecret02ModularUnits(unittest.TestCase):

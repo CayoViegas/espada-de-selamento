@@ -262,9 +262,9 @@ def draw_hud(
     if is_level_cleared:
         win_box = pygame.Rect(
             (INTERNAL_WIDTH - 380) // 2,
-            (INTERNAL_HEIGHT - 65) // 2,
+            (INTERNAL_HEIGHT - 84) // 2,
             380,
-            65,
+            84,
         )
         TextRenderer.draw_panel(
             surface,
@@ -277,16 +277,25 @@ def draw_hud(
             surface,
             "PORTAL DO HIPERCUBO ALCANÇADO!",
             INTERNAL_WIDTH // 2,
-            win_box.y + 14,
+            win_box.y + 18,
             size=18,
             color=COLOR_GOLD,
             align="center",
         )
         TextRenderer.draw_text(
             surface,
+            "SELO DO HIPERCUBO CONQUISTADO!",
+            INTERNAL_WIDTH // 2,
+            win_box.y + 40,
+            size=16,
+            color=COLOR_CYAN,
+            align="center",
+        )
+        TextRenderer.draw_text(
+            surface,
             "[ESC] Voltar ao Santuário  |  [R] Jogar Novamente",
             INTERNAL_WIDTH // 2,
-            win_box.y + 38,
+            win_box.y + 64,
             size=15,
             color=COLOR_WHITE,
             align="center",
