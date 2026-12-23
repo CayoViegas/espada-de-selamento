@@ -1,13 +1,5 @@
 # Skill: Dependency Minimization
 
-## Definition
-
-Avoid introducing dependencies unless they provide meaningful value.
-
-## Rules
-
-- Prefer the standard library.
-- Prefer existing project dependencies.
-- Avoid adding dependencies for small problems.
-- Justify all new dependencies.
+- Prefer Python's standard library and existing project dependencies (`pygame-ce`).
+- Never add dependencies for small problems; justify any new dependency explicitly in the spec.
 - Remove unnecessary dependencies when discovered.

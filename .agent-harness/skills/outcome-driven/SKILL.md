@@ -1,13 +1,5 @@
 # Skill: Outcome Driven
 
-## Definition
-
-Optimize for observable outcomes, not implementation details.
-
-## Rules
-
-- Use acceptance criteria as the primary success measure.
-- Prefer behavior over architecture.
-- Prefer evidence over confidence.
-- Avoid work not required by the outcome.
-- Stop when the outcome is achieved.
+- Measure success by observable acceptance criteria, not speculative architecture.
+- Prefer objective evidence over confidence.
+- Avoid work not required by the outcome; stop once acceptance criteria are satisfied.
