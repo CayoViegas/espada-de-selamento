@@ -1,0 +1,36 @@
+{
+  "sprites": {
+    "player": "assets/stage_07/sprites/player.png",
+    "void_pursuer": "assets/stage_07/sprites/void_pursuer.png",
+    "void_hound": "assets/stage_07/sprites/void_hound.png",
+    "void_adept": "assets/stage_07/sprites/void_adept.png",
+    "bear_trap": "assets/stage_07/sprites/bear_trap.png",
+    "bait": "assets/stage_07/sprites/bait.png",
+    "risk_chest": "assets/stage_07/sprites/risk_chest.png",
+    "seal_altar": "assets/stage_07/sprites/seal_altar.png"
+  },
+  "tiles": {
+    "floor_void": "assets/stage_07/tiles/floor_void.png",
+    "wall_void": "assets/stage_07/tiles/wall_void.png",
+    "exit_portal": "assets/stage_07/tiles/exit_portal.png"
+  },
+  "portraits": {
+    "player": "assets/stage_07/portraits/player.png",
+    "void_pursuer": "assets/stage_07/portraits/void_pursuer.png",
+    "void_hound": "assets/stage_07/portraits/void_hound.png",
+    "void_adept": "assets/stage_07/portraits/void_adept.png"
+  },
+  "sfx": {
+    "sword_slash": "assets/stage_07/sfx/sword_slash.wav",
+    "guard_block": "assets/stage_07/sfx/guard_block.wav",
+    "coin_flip": "assets/stage_07/sfx/coin_flip.wav",
+    "trap_snap": "assets/stage_07/sfx/trap_snap.wav",
+    "torch_light": "assets/stage_07/sfx/torch_light.wav",
+    "pickup": "assets/stage_07/sfx/pickup.wav",
+    "seal_claim": "assets/stage_07/sfx/seal_claim.wav"
+  },
+  "music": {
+    "exploration": "assets/stage_07/music/void_cave_ambient.ogg",
+    "combat": "assets/stage_07/music/void_cave_combat.ogg"
+  }
+}

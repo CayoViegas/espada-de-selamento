@@ -5,10 +5,12 @@ import math
 from pathlib import Path
 import random
 import unittest
+from unittest.mock import patch
 import pygame
 
 from src.core.input_manager import InputManager
 from src.scenes.lobby.lobby_stage import LobbyStage
+from src.shared.ui.text_renderer import TextRenderer
 from src.states.game_state import GameState
 from tests.helpers import (
     clear_frame_keys,
@@ -64,12 +66,43 @@ class TestLobbySmokeLifecycle(unittest.TestCase):
         stage.draw(surface)
 
         # Render with active unready pedestal tooltip
-        stage.player_x, stage.player_y = 180.0, 240.0
+        stage.player_x, stage.player_y = 320.0, 240.0
         step_stage(stage, ticks=1)
         self.assertIsNotNone(stage.active_pedestal)
-        self.assertEqual(stage.active_pedestal.stage_id, "stage_07")
+        self.assertEqual(stage.active_pedestal.stage_id, "secret_01")
         self.assertFalse(stage.active_pedestal.is_ready)
         stage.draw(surface)
+
+    def test_lobby_hud_displays_eight_total_seals_and_reaches_eight_of_eight(self):
+        stage, _, game_state, _ = _make_lobby()
+        surface = make_surface()
+        rendered_texts: list[str] = []
+
+        original_draw_text = TextRenderer.draw_text
+
+        def capture_draw_text(surf, text, *args, **kwargs):
+            rendered_texts.append(text)
+            return original_draw_text(surf, text, *args, **kwargs)
+
+        with patch.object(TextRenderer, "draw_text", side_effect=capture_draw_text):
+            stage.draw(surface)
+            self.assertIn("★ SELOS: 0/8", rendered_texts)
+
+            rendered_texts.clear()
+            for stage_id in (
+                "stage_01",
+                "stage_02",
+                "stage_03",
+                "stage_04",
+                "stage_05",
+                "stage_06",
+                "stage_07",
+                "secret_02",
+            ):
+                game_state.collect_seal(stage_id)
+
+            stage.draw(surface)
+            self.assertIn("★ SELOS: 8/8", rendered_texts)
 
 
 class TestLobbyPedestalsCatalog(unittest.TestCase):
@@ -81,7 +114,7 @@ class TestLobbyPedestalsCatalog(unittest.TestCase):
         ("stage_04", 320, 95, True),
         ("stage_05", 430, 95, True),
         ("stage_06", 540, 95, True),
-        ("stage_07", 180, 260, False),
+        ("stage_07", 180, 260, True),
         ("secret_01", 320, 268, False),
         ("secret_03", 460, 260, False),
     ]
@@ -100,9 +133,9 @@ class TestLobbyPedestalsCatalog(unittest.TestCase):
         unready_ids = {p.stage_id for p in stage.pedestals if not p.is_ready}
         self.assertEqual(
             ready_ids,
-            {"stage_01", "stage_02", "stage_03", "stage_04", "stage_05", "stage_06", "secret_02"},
+            {"stage_01", "stage_02", "stage_03", "stage_04", "stage_05", "stage_06", "stage_07", "secret_02"},
         )
-        self.assertEqual(unready_ids, {"stage_07", "secret_01", "secret_03"})
+        self.assertEqual(unready_ids, {"secret_01", "secret_03"})
 
     def test_pedestal_rect_proximity_pulse_and_draw(self):
         stage, _, _, _ = _make_lobby()
@@ -257,7 +290,7 @@ class TestLobbyPedestalInteractions(unittest.TestCase):
     def test_unready_pedestals_do_not_trigger_transition(self):
         stage, scene_manager, _, inp = _make_lobby()
         unready = [p for p in stage.pedestals if not p.is_ready]
-        self.assertEqual(len(unready), 3)
+        self.assertEqual(len(unready), 2)
 
         for pedestal in unready:
             with self.subTest(stage_id=pedestal.stage_id):
@@ -294,6 +327,7 @@ class TestLobbyEntryAndSecretWarps(unittest.TestCase):
             "stage_04": (320.0, 135.0),
             "stage_05": (430.0, 135.0),
             "stage_06": (540.0, 135.0),
+            "stage_07": (180.0, 222.0),
             "secret_02": (480.0, 200.0),
         }
 
@@ -303,8 +337,8 @@ class TestLobbyEntryAndSecretWarps(unittest.TestCase):
                 stage.enter(prev_stage)
                 self.assertEqual((stage.player_x, stage.player_y), expected_pos)
 
-    def test_cleared_stage_05_and_06_burst_celebratory_particles(self):
-        for stage_id in ("stage_05", "stage_06"):
+    def test_cleared_stage_05_06_and_07_burst_celebratory_particles(self):
+        for stage_id in ("stage_05", "stage_06", "stage_07"):
             with self.subTest(stage_id=stage_id):
                 stage, _, game_state, _ = _make_lobby()
                 game_state.flags[f"{stage_id}_cleared"] = True

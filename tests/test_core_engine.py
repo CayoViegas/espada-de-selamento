@@ -100,7 +100,7 @@ class TestGameState(unittest.TestCase):
 
         state = GameState()
         self.assertEqual(state.DEFAULT_MAX_HP, 6)
-        self.assertEqual(state.TOTAL_SEALS, 7)
+        self.assertEqual(state.TOTAL_SEALS, 8)
         self.assertEqual(state.player_max_hp, 6)
         self.assertEqual(state.player_hp, 6)
         self.assertEqual(state.seals_collected, 0)
@@ -116,6 +116,28 @@ class TestGameState(unittest.TestCase):
         state.collect_seal("stage_02")
         self.assertEqual(state.seals_collected, 2)
         self.assertTrue(state.flags["stage_02_cleared"])
+
+    def test_collecting_all_eight_playable_seals_reaches_total_seals(self):
+        from src.states.game_state import GameState
+
+        state = GameState()
+        all_eight_stages = (
+            "stage_01",
+            "stage_02",
+            "stage_03",
+            "stage_04",
+            "stage_05",
+            "stage_06",
+            "stage_07",
+            "secret_02",
+        )
+        for stage_id in all_eight_stages:
+            state.collect_seal(stage_id)
+
+        self.assertEqual(state.seals_collected, 8)
+        self.assertEqual(state.seals_collected, state.TOTAL_SEALS)
+        for stage_id in all_eight_stages:
+            self.assertTrue(state.flags[f"{stage_id}_cleared"])
 
     def test_reset_for_stage_restores_hp(self):
         from src.states.game_state import GameState
@@ -261,6 +283,7 @@ class TestEngineAndStageSmoke(unittest.TestCase):
         "stage_04": "src.scenes.stage_04_castlevania.stage_04_scene",
         "stage_05": "src.scenes.stage_05_pong.stage_05_scene",
         "stage_06": "src.scenes.stage_06_tower_defense.stage_06_scene",
+        "stage_07": "src.scenes.stage_07_void_cave.stage_07_scene",
         "secret_02": "src.scenes.secret_02_shifter.secret_02_scene",
     }
 

@@ -5,7 +5,7 @@ Stores unlocked stages, collected seals, story flags, and player progression.
 
 class GameState:
     DEFAULT_MAX_HP = 6
-    TOTAL_SEALS = 7
+    TOTAL_SEALS = 8
 
     def __init__(self):
         self.player_max_hp = self.DEFAULT_MAX_HP

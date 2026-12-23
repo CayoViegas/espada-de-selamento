@@ -45,6 +45,7 @@ STAGE_OWNERSHIP_PREFIXES: dict[str, str] = {
     "stage_04_castlevania": "stage_04_",
     "stage_05_pong": "stage_05_",
     "stage_06_tower_defense": "stage_06_",
+    "stage_07_void_cave": "stage_07_",
     "secret_02_shifter": "secret_02_",
 }
 
@@ -56,6 +57,7 @@ EXPECTED_STAGE_IDS = (
     "stage_04",
     "stage_05",
     "stage_06",
+    "stage_07",
     "secret_02",
 )
 
