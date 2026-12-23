@@ -85,7 +85,7 @@ def draw_top_bar(surface: pygame.Surface, game_state) -> None:
     )
 
     seals_count = game_state.seals_collected
-    total_seals = getattr(game_state, "TOTAL_SEALS", 7)
+    total_seals = getattr(game_state, "TOTAL_SEALS", 8)
     TextRenderer.draw_panel(
         surface,
         pygame.Rect(458, 10, 140, 26),

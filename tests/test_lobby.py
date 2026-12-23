@@ -5,10 +5,12 @@ import math
 from pathlib import Path
 import random
 import unittest
+from unittest.mock import patch
 import pygame
 
 from src.core.input_manager import InputManager
 from src.scenes.lobby.lobby_stage import LobbyStage
+from src.shared.ui.text_renderer import TextRenderer
 from src.states.game_state import GameState
 from tests.helpers import (
     clear_frame_keys,
@@ -70,6 +72,37 @@ class TestLobbySmokeLifecycle(unittest.TestCase):
         self.assertEqual(stage.active_pedestal.stage_id, "secret_01")
         self.assertFalse(stage.active_pedestal.is_ready)
         stage.draw(surface)
+
+    def test_lobby_hud_displays_eight_total_seals_and_reaches_eight_of_eight(self):
+        stage, _, game_state, _ = _make_lobby()
+        surface = make_surface()
+        rendered_texts: list[str] = []
+
+        original_draw_text = TextRenderer.draw_text
+
+        def capture_draw_text(surf, text, *args, **kwargs):
+            rendered_texts.append(text)
+            return original_draw_text(surf, text, *args, **kwargs)
+
+        with patch.object(TextRenderer, "draw_text", side_effect=capture_draw_text):
+            stage.draw(surface)
+            self.assertIn("★ SELOS: 0/8", rendered_texts)
+
+            rendered_texts.clear()
+            for stage_id in (
+                "stage_01",
+                "stage_02",
+                "stage_03",
+                "stage_04",
+                "stage_05",
+                "stage_06",
+                "stage_07",
+                "secret_02",
+            ):
+                game_state.collect_seal(stage_id)
+
+            stage.draw(surface)
+            self.assertIn("★ SELOS: 8/8", rendered_texts)
 
 
 class TestLobbyPedestalsCatalog(unittest.TestCase):

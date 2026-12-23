@@ -13,9 +13,11 @@ Stage 07 — Caverna do Vazio: Demo Jogável e Base Extensível (Estilo Fear & H
 Complete
 
 > **Approval Record:** Explicitly approved by the user on 2026-12-22 (`Draft → Approved`).
-> **Revision Record:** Updated on 2026-12-22 per user request to explicitly align all Stage 07 mechanics, terminology, items, enemies, visual identity, and shortcuts with the existing theme of *A Espada de Selamento*.
+> **Revision Record (1):** Updated on 2026-12-22 per user request to explicitly align all Stage 07 mechanics, terminology, items, enemies, visual identity, and shortcuts with the existing theme of *A Espada de Selamento*.
 > **Implementation Started:** 2026-12-22 (`Approved → In Progress`).
-> **Completion Record:** All 4 tasks passed independent QA, final independent audit (`audit-spec-003-stage-07-void-cave-demo.md`) passed on 2026-12-22 (`QA → Complete`).
+> **Completion Record (v1):** All 4 initial tasks passed independent QA, final independent audit (`audit-spec-003-stage-07-void-cave-demo.md`) passed on 2026-12-22 (`QA → Complete`).
+> **Revision Record (2):** Reopened to `Approved` on 2026-12-22 per user request to update the global Cosmic Seals maximum (`TOTAL_SEALS`) and Lobby HUD counter from `7` to `8` to reflect Stage 07's newly added seal alongside `stage_01`–`stage_06` and `secret_02` (AC-02).
+> **Completion Record (v2):** Revision task `task-003-05` passed independent QA (`qa-task-003-05`), and Revision 2 independent audit (`audit-spec-003-stage-07-void-cave-demo.md`) passed on 2026-12-23 (`QA → Complete`).
 
 ## Summary
 
@@ -35,7 +37,7 @@ O jogador consegue entrar no portal **Stage 7: Caverna do Vazio** pelo Lobby, ex
 
 ### 1. Integração ao Jogo e Loop da Demo
 - **AC-01**: O pedestal `stage_07` no Lobby fica ativo (`is_ready = True`), permite iniciar a cena do Stage 07 e, ao sair ou concluir a fase, retorna o jogador ao Lobby posicionado próximo ao pedestal correspondente.
-- **AC-02**: O Stage 07 possui um objetivo claro e alcançável de conclusão da demo (alcançar e interagir com o Altar/Selo do Vazio no fim do percurso). Ao concluí-lo, o Selo Cósmico de `stage_07` é registrado no `GameState` (`stage_07_cleared = True`, sem duplicar contagem em repetições).
+- **AC-02**: O Stage 07 possui um objetivo claro e alcançável de conclusão da demo (alcançar e interagir com o Altar/Selo do Vazio no fim do percurso). Ao concluí-lo, o Selo Cósmico de `stage_07` é registrado no `GameState` (`stage_07_cleared = True`, sem duplicar contagem em repetições), e o máximo global de Selos Cósmicos exibido na HUD do Lobby é atualizado de `7` para `8` (`stage_01`–`stage_07` + `secret_02`).
 - **AC-03**: A fase suporta derrota (morte por HP zerado ou colapso letal em combate/evento) com tela/estado claro de fim de tentativa oferecendo reiniciar o Stage 07 ou retornar ao Lobby, além de respeitar os atalhos universais do jogo (`ESC` para retornar ao Lobby e `R` para reiniciar a fase).
 - **AC-04**: É possível concluir a demo inteira sem vencer nenhum combate (evitando, sabotando ou resolvendo ameaças de forma não-violenta), bem como vencendo ou fugindo de combates.
 
