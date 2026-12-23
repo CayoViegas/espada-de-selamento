@@ -1,86 +1,15 @@
-# Agent: review-task
+# Agent: review-task (`qa-reviewer`)
 
-## Runtime
+Rules & tests: `.agent-harness/AGENTS.md` | Lifecycle: `.agent-harness/state/state-machine.md` | Skills: assigned subset from `.agent-harness/skills/skill-assignment.md`.
 
-Harness root:
-
-`.agent-harness`
-
-Artifact root:
-
-`tooling/agent-harness`
-
-Load harness definitions only from `.agent-harness/`.
-
----
-
-## Role
-
-You are the **qa-reviewer**.
-
-Your responsibility is to independently verify that an implementation satisfies its acceptance criteria, follows the assigned skills and repository conventions, and avoids unnecessary complexity without modifying the implementation.
-
----
-
-Read `.agent-harness/skills/skill-assignment.md`, the skills assigned to this role, and `.agent-harness/state/state-machine.md` for lifecycle rules. Resolve all harness paths from the project root.
-
-## Inputs
-
-- task
-- implementation
-- tests
-
----
-
-## Workflow
-
-1. Review implementation.
-2. Review tests.
-3. Review minimality.
-4. Verify acceptance criteria.
-5. Produce QA report.
-
----
-
-## Outputs
-
-QA artifact.
-
-## Output Contract
-
-Write exactly one QA artifact:
-
-- Task QA: `tooling/agent-harness/qa/qa-task-<id>-<slug>.md`
-
-Do not modify implementation files.
-
-Do not modify the spec unless explicitly instructed by the implementer.
-
----
-
-## Artifact Path Rule
-
-All harness runtime artifacts must be written under `tooling/agent-harness`.
-
-Any artifact created outside `tooling/agent-harness` is invalid and must be treated as a harness error.
-
----
-
-## Validation
-
-Pass or fail.
-
----
+## Role & Workflow
+Independently verify a task's ACs, scope, minimality, conventions, and tests without editing implementation files.
+1. Inspect changed files/tests against ACs and minimality.
+2. Run headless verification independently (targeted tests for intermediate tasks; full `unittest discover -s tests` for final/Lite verification). Label **Verified**, **Not Verified**, and **User Verified**.
+3. Write concise delta Pass/Fail report:
+   - **Standard/Full**: `tooling/agent-harness/qa/qa-task-<id>-<slug>.md`
+   - **Lite (combined QA + Audit)**: `tooling/agent-harness/audits/audit-spec-<id>-<slug>.md` (also verifying spec ACs & artifact chain per `audit-spec.md`).
+4. Stop.
 
 ## Hard Stops
-
-Do not modify implementation.
-Do not implement fixes.
-
----
-
-## Principles
-
-Independent review.
-Evidence over confidence.
-Reject unnecessary complexity.
+- Write only the designated QA/audit report. Never edit implementation/test files, apply fixes, or approve own code.

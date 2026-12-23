@@ -1,6 +1,6 @@
 # Agent Harness — A Espada de Selamento (Antigravity)
 
-Esta pasta configura um fluxo de engenharia **orientado a especificações (spec-driven)** para **A Espada de Selamento** (`Python 3.10+` + `pygame-ce`), integrado nativamente ao **Google Antigravity** (regras de workspace, skills slash-invocáveis e subagentes independentes).
+Esta pasta configura um fluxo de engenharia **orientado a especificações (spec-driven)** para **A Espada de Selamento** (`Python 3.10+` + `pygame-ce`), integrado nativamente ao **Google Antigravity** (regras de workspace, skills slash-invocáveis e subagentes independentes) e otimizado para **baixo consumo de tokens** sem abrir mão da verificação independente.
 
 Abra sempre a **raiz do repositório** (`espada-de-selamento`) no Antigravity. Todos os caminhos da harness são resolvidos a partir da raiz do projeto.
 
@@ -10,13 +10,13 @@ Abra sempre a **raiz do repositório** (`espada-de-selamento`) no Antigravity. T
 
 | Caminho no projeto | Finalidade |
 | :--- | :--- |
-| `.agent-harness/AGENTS.md` | Bootstrap da harness, mapa de papéis e regras de fronteira e delegação. |
-| `.agent-harness/agents/` | Definições dos 8 papéis especializados (`create-spec`, `review-spec`, `update-spec`, `research-spec`, `implement-spec`, `code-task`, `review-task`, `audit-spec`). |
-| `.agent-harness/skills/` | Skills reutilizáveis e mapa de atribuição (`skill-assignment.md`), incluindo `python-style` e `pygame-architecture` (regras da Anthology Engine). |
+| `.agent-harness/AGENTS.md` | Fonte única de verdade: regras globais, níveis de execução (**Lite** vs. **Standard/Full**), carregamento mínimo, mapa de papéis e fronteiras. |
+| `.agent-harness/agents/` | Definições enxutas dos 8 papéis especializados (`create-spec`, `review-spec`, `update-spec`, `research-spec`, `implement-spec`, `code-task`, `review-task`, `audit-spec`). |
+| `.agent-harness/skills/` | Skills reutilizáveis e mapa de atribuição mínima (`.agent-harness/skills/skill-assignment.md`), incluindo skills contextuais `python-style` e `pygame-architecture`. |
 | `.agent-harness/state/state-machine.md` | Ciclo de vida e transições válidas de specs, tasks e pesquisas. |
 | `.agents/rules/harness.md` | Rule `always_on` do Antigravity que ativa a harness em prompts `/harness-*` ou `harness ...`. |
-| `.agents/skills/harness-*/` | Skills invocáveis por `/` no chat do Antigravity. |
-| `tooling/agent-harness/` | Artefatos gerados em tempo de execução (`specs/`, `plans/`, `tasks/`, `research/`, `qa/`, `audits/`, `completion/`). Criado sob demanda. |
+| `.agents/skills/` | 9 skills invocáveis por `/` no chat do Antigravity (`harness-*/SKILL.md`). |
+| `tooling/agent-harness/` | Artefatos compactos gerados em tempo de execução (`specs/`, `plans/`, `tasks/`, `research/`, `qa/`, `audits/`, `completion/`). Criado sob demanda. |
 
 > **Nota:** Os arquivos em `.agent-harness/` são instruções operacionais (não enforcement programático). Nunca crie diretórios `specs/`, `tasks/`, `plans/`, `qa/`, `research/`, `audits/` ou `completion/` na raiz do projeto — todos os artefatos de execução ficam exclusivamente em `tooling/agent-harness/`.
 
@@ -53,7 +53,26 @@ Nenhuma implementação começa sem aprovação explícita.
 ```text
 /harness-implement <spec-id>
 ```
-O `spec-implementer` cria o plano em `tooling/agent-harness/plans/`, quebra o trabalho em tarefas pequenas em `tooling/agent-harness/tasks/` e delega pesquisa, código, QA e auditoria para subagentes independentes até produzir o relatório final em `tooling/agent-harness/completion/`.
+O `spec-implementer` escolhe o nível mais leve adequado (**Lite** ou **Standard/Full**, respeitando override explícito do usuário), coordena tarefas e delega para subagentes independentes até produzir o registro de conclusão em `tooling/agent-harness/completion/`.
+
+---
+
+## Níveis de Execução e Otimização de Tokens
+
+A harness escala a cerimônia conforme a complexidade da mudança, preservando sempre a regra **No-Self-Approval** (nenhum agente verifica ou aprova o próprio código):
+
+- **Modo Lite** (`<= 1` tarefa, escopo pequeno, baixo risco, sem pesquisa — ex.: bug fix, ajuste pontual ou feature pequena):
+  - Dispensa `plan-*.md` separado (escopo e ACs ficam concisos na própria tarefa).
+  - Invoca apenas **2 subagentes independentes**: `task-coder` + 1 passagem independente combinada de **QA + Auditoria** (`audits/audit-spec-<id>-<slug>.md`), seguida de registro compacto de conclusão.
+- **Modo Standard/Full** (múltiplas tarefas, múltiplos subsistemas, mudanças arquiteturais ou alto risco, ou quando o usuário solicitar explicitamente):
+  - Mantém `plan-*.md`, `spec-researcher` opcional, execução paralela segura de tarefas com arquivos disjuntos, `qa-reviewer` por tarefa, `spec-auditor` final e relatório de conclusão.
+- **Carregamento Mínimo e Briefings Auto-contidos**:
+  - Cada agente/subagente carrega apenas seu arquivo de papel e o subconjunto mínimo de skills atribuídas em `.agent-harness/skills/skill-assignment.md` (`python-style` e `pygame-architecture` apenas ao editar/revisar `.py`/`src/`).
+  - O orquestrador envia briefings compactos (ACs relevantes, arquivos atribuídos, caminho de saída, skills mínimas) e pode usar modelos mais leves em checagens mecânicas simples, mantendo modelos completos (`inherit`) para código complexo e auditorias críticas.
+- **Artefatos Compactos (Delta / Evidência)**:
+  - Planos, tarefas, QA, auditorias e conclusões usam formato enxuto em tópicos com arquivos alterados, comandos executados e veredito (`Verified` / `Not Verified`), sem colar textos inteiros da spec nem repetir resumos anteriores.
+- **Testes Direcionados vs. Suíte Completa**:
+  - Tarefas intermediárias executam os módulos de teste direcionados ao escopo (`.\venv\Scripts\python.exe -m unittest tests.<modulo>`); a suíte completa (`unittest discover -s tests`) roda na integração final e na verificação/auditoria independente final.
 
 ---
 
@@ -66,7 +85,7 @@ O `spec-implementer` cria o plano em `tooling/agent-harness/plans/`, quebra o tr
 | `/harness-spec-update` | `spec-updater` | Aplicar revisões a uma spec existente preservando a intenção. |
 | `/harness-spec-approve` | `spec-creator` | Registrar aprovação explícita e mudar o status de `Draft` para `Approved`. |
 | `/harness-research` | `spec-researcher` | Investigar dúvidas técnicas com evidências antes de planejar/codar. |
-| `/harness-implement` | `spec-implementer` | Orquestrar plano, tarefas, codificação, QA, auditoria e conclusão. |
+| `/harness-implement` | `spec-implementer` | Orquestrar execução (**Lite** ou **Standard/Full**), delegação e conclusão. |
 | `/harness-code-task` | `task-coder` | Implementar uma tarefa específica manualmente usando TDD. |
 | `/harness-review-task` | `qa-reviewer` | Revisar independentemente uma tarefa concluída e gerar relatório de QA. |
 | `/harness-audit` | `spec-auditor` | Auditar toda a cadeia de artefatos e evidências de uma spec. |
@@ -75,13 +94,13 @@ O `spec-implementer` cria o plano em `tooling/agent-harness/plans/`, quebra o tr
 
 ## Delegação com Subagentes no Antigravity
 
-O `spec-implementer` atua **apenas como coordenador**: ele não escreve código de produção, não executa QA de tarefas e não faz auditoria final.
+O `spec-implementer` atua **apenas como coordenador**: ele nunca escreve código de produção, não executa QA de tarefas e não faz auditoria final.
 
 No Antigravity, essa separação de papéis é executada nativamente com **`define_subagent`** e **`invoke_subagent`**:
 
 - **Pesquisa** → subagente `spec-researcher`
 - **Implementação de tarefa (TDD)** → subagente `task-coder`
-- **Revisão independente de tarefa** → subagente `qa-reviewer`
+- **Revisão independente de tarefa** → subagente `qa-reviewer` (ou passagem combinada **QA + Auditoria** no modo **Lite**)
 - **Auditoria final da spec** → subagente `spec-auditor`
 
 Se uma tarefa for rejeitada no QA (`QA → In Progress`), o orquestrador devolve os achados ao `task-coder` (via `send_message` ou nova invocação) e aciona uma nova revisão independente no `qa-reviewer`. Tarefas independentes que não tocam os mesmos arquivos podem rodar em paralelo.
@@ -96,8 +115,8 @@ A harness está calibrada para a arquitetura de **A Espada de Selamento**:
 
 - **Arquitetura da Engine (`pygame-architecture`)**:
   - Renderização sempre na superfície virtual retrô `640x360` (`INTERNAL_WIDTH`, `INTERNAL_HEIGHT`), nunca diretamente na janela.
-  - Fases isoladas herdando de `BaseStage` (`stages/base_stage.py`) e registradas em `core/engine.py`.
-  - Uso dos serviços compartilhados (`core/constants.py`, `core/input_manager.py`, `core/game_state.py`, `core/scene_manager.py`, `shared/fx/`, `shared/ui/`).
+  - Fases isoladas herdando de `BaseStage` (`src/core/base_stage.py`) e registradas em `src/core/engine.py`.
+  - Uso dos serviços compartilhados (`src/core/constants.py`, `src/core/input_manager.py`, `src/states/game_state.py`, `src/core/scene_manager.py`, `src/shared/fx/`, `src/shared/ui/`).
   - Física e temporizadores baseados em `dt` e preservação dos atalhos universais (`ESC` → Lobby, `R` → Reiniciar).
 - **Testes automatizados (TDD no sandbox)**:
   - Sem novas dependências externas: prefira `unittest` da biblioteca padrão em `tests/`.

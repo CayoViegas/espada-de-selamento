@@ -1,49 +1,9 @@
 # Skill: TDD
 
-## Definition
+Follow **Red → Green → Refactor** for code changes: failing test first → minimal passing code (no unrelated edits) → refactor green; stop when ACs pass.
 
-All implementation work follows Red-Green-Refactor.
+Headless `unittest` (Windows PowerShell 5.1):
+- **Targeted** (intermediate tasks): `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest tests.<module>`
+- **Full suite** (final integration/audit): `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests`
 
-## Red
-
-Create or modify a test that fails for the desired behavior.
-
-Verify the failure is caused by the missing behavior.
-
-## Green
-
-Implement the smallest change required to make the test pass.
-
-Avoid premature abstraction.
-
-Avoid unrelated improvements.
-
-## Refactor
-
-Improve clarity and maintainability while preserving behavior.
-
-Run tests after each refactoring step.
-
-## Rules
-
-- Do not write production code without a failing test.
-- Do not combine Red and Green into a single step.
-- Prefer one behavior change per cycle.
-- Stop when acceptance criteria are satisfied.
-
-## Sandbox Verification
-
-Run automated tests with the project's virtual environment and headless SDL drivers (Windows PowerShell):
-
-```powershell
-$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests
-```
-
-Prefer Python's built-in `unittest` module under `tests/` to avoid introducing new dependencies.
-
-If tests or interactive gameplay checks cannot be executed in the current environment:
-
-- Prepare the tests.
-- Describe how to run them.
-- Do not claim they passed.
-- Await verification results.
+If unable to run, prepare tests, report the command, and never claim they passed.

@@ -3,12 +3,6 @@ name: harness-spec-approve
 description: Explicitly approve a reviewed Draft harness specification, transitioning its status from Draft to Approved.
 ---
 
-Read `.agent-harness/AGENTS.md`, `.agent-harness/agents/create-spec.md`, and
-`.agent-harness/state/state-machine.md` from the project root.
+Read `.agent-harness/AGENTS.md` and `.agent-harness/agents/create-spec.md` from the project root (plus `.agent-harness/state/state-machine.md` if needed).
 
-Verify that the target specification under `tooling/agent-harness/specs/` is
-approval-ready (no missing required sections, unresolved material assumptions,
-or incomplete required research). If ready, record the user's explicit approval
-and update the spec status from `Draft` to `Approved`, then stop without
-creating plans or writing code. If not ready, report the blocking items and
-keep the spec in `Draft`.
+Verify the target spec under `tooling/agent-harness/specs/` is approval-ready. If ready, record explicit user approval, transition `Draft → Approved`, and stop without planning or coding; otherwise report blockers and keep `Draft`.
