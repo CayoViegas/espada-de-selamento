@@ -1,36 +1,38 @@
-"""Headless unit tests for Stage 07 surgical combat, functional damage, attrition & coin flip."""
+"""Headless unit tests for Stage 07 EarthBound solo combat, rolling HP, Prece, Courage & status."""
 import random
 import unittest
 
-from src.entities.stage_07_void_cave.stage_07_models import PlayerSurvivalState
-from src.systems.stage_07_void_cave.stage_07_combat import CombatSession
+from src.entities.stage_07_void_cave.stage_07_models import (
+    ECCENTRIC_STATUS_ID,
+    EnemyAttackData,
+    EnemyState,
+    PlayerState,
+)
+from src.systems.stage_07_void_cave.stage_07_combat import CombatSession, roll_enemy_drop
 from src.systems.stage_07_void_cave.stage_07_content_loader import load_stage_07_catalog
 from src.systems.stage_07_void_cave.stage_07_survival import (
-    COIN_HEADS,
-    COIN_TAILS,
-    CoinFlipChallenge,
-    SurvivalSystem,
-    can_use_heavy_strike,
-    cripple_limb,
-    get_accuracy_penalty,
-    get_active_conditions,
-    get_attack_damage_multiplier,
-    get_distortion_level,
-    get_move_speed_multiplier,
-    inflict_bleeding,
-    inflict_infection,
-    resolve_coin_flip,
-    use_item,
+    cure_eccentric_status,
+    describe_item,
+    get_combat_hit_chance,
+    get_guts_survive_chance,
+    get_smash_crit_chance,
+    inflict_eccentric_status,
+    is_movement_inverted,
+    use_backpack_item,
 )
 
 
 class _FixedSequenceRng(random.Random):
     """Deterministic RNG stub returning caller-specified floats and choices."""
 
-    def __init__(self, floats: list[float] | None = None, choices: list[str] | None = None):
+    def __init__(
+        self,
+        floats: list[float] | None = None,
+        choice_index: int = 0,
+    ) -> None:
         super().__init__(0)
-        self._floats = list(floats or [0.0])
-        self._choices = list(choices or [COIN_HEADS])
+        self._floats = list(floats if floats is not None else [0.5])
+        self._choice_index = choice_index
 
     def random(self) -> float:
         if len(self._floats) > 1:
@@ -38,366 +40,464 @@ class _FixedSequenceRng(random.Random):
         return self._floats[0]
 
     def choice(self, seq):
-        if self._choices:
-            picked = self._choices.pop(0) if len(self._choices) > 1 else self._choices[0]
-            if picked in seq:
-                return picked
-        return seq[0]
+        return seq[self._choice_index % len(seq)]
 
 
-class TestStage07SurvivalAndCoinFlip(unittest.TestCase):
-    """Verifies functional damage, coupled attrition, and Coin Flip + Lucky Coin."""
-
-    def setUp(self) -> None:
-        self.catalog = load_stage_07_catalog()
-        self.player = PlayerSurvivalState(
-            hp=100.0,
-            max_hp=100.0,
-            hunger=100.0,
-            mind=100.0,
-            torch_timer=0.0,
-            inventory={
-                "bandage": 2,
-                "purifying_herb": 2,
-                "ration": 2,
-                "torch": 2,
-                "lucky_coin": 2,
-                "bear_trap": 1,
-            },
-        )
-
-    def test_bleeding_drains_hp_in_exploration_and_is_cured_by_bandage(self) -> None:
-        survival = SurvivalSystem()
-        inflict_bleeding(self.player)
-        self.assertTrue(self.player.bleeding)
-
-        self.player.hp = 80.0
-        events = survival.update_exploration(self.player, dt=3.5, ambient_darkness=0.5)
-        self.assertLess(self.player.hp, 80.0)
-        self.assertTrue(any("Sangramento" in msg for msg in events))
-
-        hp_before_bandage = self.player.hp
-        ok, msg = use_item(self.player, self.catalog.items["bandage"])
-        self.assertTrue(ok)
-        self.assertFalse(self.player.bleeding)
-        self.assertAlmostEqual(self.player.hp, hp_before_bandage + 10.0)
-        self.assertIn("Atadura", msg)
-
-    def test_infection_escalates_and_is_cured_by_purifying_herb(self) -> None:
-        survival = SurvivalSystem()
-        inflict_infection(self.player)
-        self.assertTrue(self.player.infected)
-        self.assertEqual(self.player.infection_stage, 1)
-
-        hp_before = self.player.hp
-        mind_before = self.player.mind
-        events = survival.update_exploration(self.player, dt=8.5, ambient_darkness=0.0)
-        self.assertGreater(self.player.infection_stage, 1)
-        self.assertLess(self.player.hp, hp_before)
-        self.assertLess(self.player.mind, mind_before)
-        self.assertTrue(any("Corrupção" in msg for msg in events))
-
-        ok, msg = use_item(self.player, self.catalog.items["purifying_herb"])
-        self.assertTrue(ok)
-        self.assertFalse(self.player.infected)
-        self.assertEqual(self.player.infection_stage, 0)
-        self.assertIn("Erva Purificadora", msg)
-
-    def test_crippled_limbs_change_capabilities(self) -> None:
-        self.assertTrue(can_use_heavy_strike(self.player))
-        self.assertAlmostEqual(get_move_speed_multiplier(self.player), 1.0)
-        self.assertAlmostEqual(get_attack_damage_multiplier(self.player), 1.0)
-
-        cripple_limb(self.player, "right_arm")
-        self.assertTrue(self.player.right_arm_crippled)
-        self.assertFalse(can_use_heavy_strike(self.player))
-        self.assertLess(get_attack_damage_multiplier(self.player), 1.0)
-
-        cripple_limb(self.player, "legs")
-        self.assertTrue(self.player.legs_crippled)
-        self.assertLess(get_move_speed_multiplier(self.player), 1.0)
-
-        conditions = get_active_conditions(self.player)
-        labels = [label for label, _ in conditions]
-        self.assertTrue(any("Braço" in label for label in labels))
-        self.assertTrue(any("Pernas" in label for label in labels))
-
-    def test_hunger_drains_applies_starvation_penalty_and_recovers_with_ration(self) -> None:
-        survival = SurvivalSystem()
-        self.player.hunger = 26.0
-        self.player.hp = 100.0
-        survival.update_exploration(self.player, dt=4.0, ambient_darkness=0.5)
-
-        self.assertLessEqual(self.player.hunger, 25.0)
-        self.assertAlmostEqual(self.player.effective_max_hp, 75.0)
-        self.assertLessEqual(self.player.hp, 75.0)
-        self.assertLess(get_attack_damage_multiplier(self.player), 1.0)
-
-        ok, _ = use_item(self.player, self.catalog.items["ration"])
-        self.assertTrue(ok)
-        self.assertGreater(self.player.hunger, 25.0)
-        self.assertAlmostEqual(self.player.effective_max_hp, 100.0)
-
-    def test_void_darkness_drains_mind_and_torch_halts_drain(self) -> None:
-        survival = SurvivalSystem()
-        self.player.torch_timer = 0.0
-        self.player.mind = 30.0
-
-        survival.update_exploration(self.player, dt=10.0, ambient_darkness=0.8)
-        self.assertLessEqual(self.player.mind, 25.0)
-        self.assertGreater(get_accuracy_penalty(self.player), 0.0)
-        self.assertGreater(get_distortion_level(self.player), 0.0)
-
-        mind_after_dark = self.player.mind
-        ok, _ = use_item(self.player, self.catalog.items["torch"])
-        self.assertTrue(ok)
-        self.assertGreater(self.player.torch_timer, 0.0)
-
-        survival.update_exploration(self.player, dt=5.0, ambient_darkness=0.8)
-        self.assertAlmostEqual(self.player.mind, mind_after_dark)
-        self.assertLess(self.player.torch_timer, 45.0)
-
-    def test_coin_flip_single_and_lucky_coin_two_tosses_deterministic(self) -> None:
-        # Single coin loses when roll differs from choice
-        rng_lose = _FixedSequenceRng(choices=[COIN_TAILS])
-        res_lose = resolve_coin_flip(COIN_HEADS, self.player, use_lucky_coin=False, rng=rng_lose)
-        self.assertFalse(res_lose.won)
-        self.assertEqual(res_lose.rolls, (COIN_TAILS,))
-        self.assertFalse(res_lose.used_lucky_coin)
-        self.assertEqual(self.player.inventory["lucky_coin"], 2)
-
-        # Lucky coin tosses 2 coins: first misses, second matches -> wins & consumes 1 coin
-        rng_lucky = _FixedSequenceRng(choices=[COIN_TAILS, COIN_HEADS])
-        challenge = CoinFlipChallenge(
-            title="Aposta do Vazio",
-            description="Escolha Cara ou Coroa.",
-            source="risk_interactable",
-        )
-        res_win = challenge.resolve(COIN_HEADS, self.player, use_lucky_coin=True, rng=rng_lucky)
-        self.assertTrue(res_win.won)
-        self.assertEqual(res_win.rolls, (COIN_TAILS, COIN_HEADS))
-        self.assertTrue(res_win.used_lucky_coin)
-        self.assertEqual(self.player.inventory["lucky_coin"], 1)
-        self.assertTrue(challenge.resolved)
+def _make_enemy(
+    catalog,
+    enemy_id: str = "espectro_espelho",
+    hp_override: int | None = None,
+) -> EnemyState:
+    template = catalog.enemies[enemy_id]
+    enemy = EnemyState(
+        instance_id=f"test_{enemy_id}",
+        enemy_id=template.id,
+        name=template.name,
+        room_id="sala_3_abismo_invertido",
+        tier=template.tier,
+        is_boss=template.is_boss,
+        max_hp=hp_override if hp_override is not None else template.max_hp,
+        hp=hp_override if hp_override is not None else template.max_hp,
+        attack_power=template.attack_power,
+        defense=template.defense,
+        x=200.0,
+        y=180.0,
+        auto_win_chance=template.auto_win_chance,
+        drop_chance=template.drop_chance,
+        drop_pool=list(template.drop_pool),
+        attacks=list(template.attacks),
+        prece_stages_required=template.prece_stages_required,
+        prece_messages=list(template.prece_messages),
+        normal_attack_barrier_message=template.normal_attack_barrier_message,
+    )
+    return enemy
 
 
-class TestStage07SurgicalCombat(unittest.TestCase):
-    """Verifies Zero XP, surgical body-part targeting, Guard vs telegraphs, and traps."""
+class TestRollingHPCounter(unittest.TestCase):
+    """Verifies AC-04, AC-05, AC-06, AC-07: real-time rolling HP odometer calibrated for solo."""
 
     def setUp(self) -> None:
         self.catalog = load_stage_07_catalog()
-        self.player = PlayerSurvivalState(
-            hp=100.0,
-            max_hp=100.0,
-            hunger=90.0,
-            mind=90.0,
-            torch_timer=30.0,
-            inventory={
-                "bandage": 2,
-                "purifying_herb": 2,
-                "ration": 1,
-                "torch": 1,
-                "lucky_coin": 2,
-            },
+
+    def test_lethal_damage_rolls_down_over_time_and_only_defeats_at_zero(self) -> None:
+        player = self.catalog.create_player_state()
+        player.target_hp = 30
+        player.displayed_hp = 30.0
+        enemy = _make_enemy(self.catalog, "colosso_vazio")
+        # High float -> no guts survival, attack hits, enemy hits with heavy attack
+        rng = _FixedSequenceRng(floats=[0.5, 0.99, 0.99], choice_index=0)
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            prece_data=self.catalog.narrative.prece,
+            rolling_hp_rate=12.0,
+            rng=rng,
         )
 
-    def _spawn_enemy(self, room_id: str = "stalker_corridor", spawn_index: int = 0):
-        room = self.catalog.rooms[room_id]
-        return self.catalog.create_enemy_state(room.enemy_spawns[spawn_index], room_id)
+        session.player_attack()
 
-    def test_victory_grants_zero_xp_and_logs_warning(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        # Weakened head so one strike defeats the pursuer cleanly
-        enemy.get_part("head").hp = 10
-        rng = _FixedSequenceRng(floats=[0.0])
+        # Target HP dropped to 0, but displayed_hp is still 30.0 -> NOT defeated yet!
+        self.assertEqual(player.target_hp, 0)
+        self.assertEqual(player.displayed_hp, 30.0)
+        self.assertEqual(session.status, "ongoing")
 
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
-        logs = session.player_strike("head")
+        # After 1.0s at 12 HP/s -> displayed_hp = 18.0 (solo-friendly reaction window)
+        session.update(1.0)
+        self.assertAlmostEqual(player.displayed_hp, 18.0, places=3)
+        self.assertEqual(session.status, "ongoing")
+
+        # After another 1.0s -> displayed_hp = 6.0, still alive!
+        session.update(1.0)
+        self.assertAlmostEqual(player.displayed_hp, 6.0, places=3)
+        self.assertEqual(session.status, "ongoing")
+
+        # Final 0.6s brings displayed_hp to 0.0 -> NOW defeat triggers
+        session.update(0.6)
+        self.assertEqual(player.displayed_hp, 0.0)
+        self.assertEqual(session.status, "defeat")
+        self.assertTrue(player.is_defeated())
+
+    def test_healing_mid_roll_stops_and_reverses_pending_lethal_damage(self) -> None:
+        player = self.catalog.create_player_state()
+        player.backpack = ["pocao_brasa"]
+        player.target_hp = 0
+        player.displayed_hp = 24.0
+        enemy = _make_enemy(self.catalog, "eco_errante")
+        # Enemy attack does 12 - 4 = 8 dmg, which won't kill after +45 heal
+        rng = _FixedSequenceRng(floats=[0.99], choice_index=0)
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            prece_data=self.catalog.narrative.prece,
+            rolling_hp_rate=12.0,
+            rng=rng,
+        )
+
+        # Roll down slightly to 18.0
+        session.update(0.5)
+        self.assertAlmostEqual(player.displayed_hp, 18.0, places=3)
+        self.assertEqual(session.status, "ongoing")
+
+        # Use Poção de Brasa (+45 HP) before counter hits 0 -> survives!
+        session.player_use_item(0)
+        self.assertGreater(player.target_hp, 18)
+        self.assertEqual(session.status, "ongoing")
+
+        # Updating now rolls displayed_hp UPWARD toward target_hp
+        before = player.displayed_hp
+        session.update(0.5)
+        self.assertGreater(player.displayed_hp, before)
+        self.assertEqual(session.status, "ongoing")
+
+    def test_winning_battle_mid_roll_stops_pending_lethal_damage(self) -> None:
+        player = self.catalog.create_player_state()
+        player.target_hp = 0
+        player.displayed_hp = 15.0
+        enemy = _make_enemy(self.catalog, "eco_errante", hp_override=10)
+        # Hit succeeds, no crit, no drop
+        rng = _FixedSequenceRng(floats=[0.1, 0.99, 0.99])
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            prece_data=self.catalog.narrative.prece,
+            rolling_hp_rate=12.0,
+            rng=rng,
+        )
+
+        session.player_attack()
 
         self.assertEqual(session.status, "victory")
-        self.assertFalse(enemy.alive)
-        self.assertEqual(session.xp_gained, 0)
-        self.assertEqual(self.player.xp, 0)
-        self.assertTrue(any("XP" in line for line in logs))
+        self.assertGreater(player.displayed_hp, 0.0)
+        self.assertGreaterEqual(player.target_hp, 1)
+        self.assertFalse(player.is_defeated())
 
-    def test_severing_weapon_arm_disables_cleaver_attacks(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        enemy.get_part("weapon_arm").hp = 15
-        rng = _FixedSequenceRng(floats=[0.0])
+        # Further dt updates do not drain HP after victory
+        hp_at_victory = player.displayed_hp
+        session.update(5.0)
+        self.assertEqual(player.displayed_hp, hp_at_victory)
+        self.assertEqual(session.status, "victory")
 
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
-        session.player_strike("weapon_arm")
 
-        self.assertTrue(enemy.get_part("weapon_arm").destroyed)
-        active_ids = {atk.id for atk in enemy.active_attacks()}
-        self.assertNotIn("cleaver_sever", active_ids)
-        self.assertNotIn("heavy_slash", active_ids)
+class TestPreceAndFinalBoss(unittest.TestCase):
+    """Verifies AC-08, AC-09, AC-10: Prece command in normal combat and Final Boss climax."""
 
-    def test_severing_legs_exposes_head_and_boosts_flee_chance(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        rng = _FixedSequenceRng(floats=[0.0])
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
+    def setUp(self) -> None:
+        self.catalog = load_stage_07_catalog()
 
-        head_hit_before = session.get_target_hit_chance("head")
-        flee_before = session.get_flee_chance()
+    def test_prece_command_is_present_and_gives_narrative_and_heal_in_normal_battle(self) -> None:
+        player = self.catalog.create_player_state()
+        player.target_hp = 80
+        player.displayed_hp = 80.0
+        enemy = _make_enemy(self.catalog, "eco_errante")
+        # Enemy hits for 12 - 4 = 8; Prece heals +14 -> net +6
+        rng = _FixedSequenceRng(floats=[0.99], choice_index=0)
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            prece_data=self.catalog.narrative.prece,
+            rng=rng,
+        )
 
-        enemy.get_part("legs").hp = 10
-        session.player_strike("legs")
+        self.assertIn("Prece", session.get_command_labels())
+        logs = session.player_prece()
 
-        self.assertTrue(enemy.get_part("legs").destroyed)
-        self.assertGreater(session.get_target_hit_chance("head"), head_hit_before)
-        self.assertGreater(session.get_flee_chance(), flee_before)
-
-    def test_pre_combat_trap_starts_enemy_with_mutilated_legs(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        enemy.legs_severed_pre_combat = True
-        rng = _FixedSequenceRng(floats=[0.0])
-
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
-        self.assertTrue(enemy.get_part("legs").destroyed)
-        self.assertLess(enemy.get_part("torso").hp, enemy.get_part("torso").max_hp)
-        self.assertTrue(any("Armadilha" in line for line in session.combat_log))
-
-    def test_guard_completely_negates_telegraphed_coin_flip_attack(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        rng = _FixedSequenceRng(floats=[0.0])
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
-
-        # Force a telegraphed coin-flip attack
-        cleaver_flip = next(atk for atk in enemy.attacks if atk.id == "cleaver_sever")
-        session.pending_telegraph = cleaver_flip
-
-        hp_before = self.player.hp
-        logs = session.player_guard()
-
+        self.assertTrue(any("Prece" in line or "Espada" in line or "Vazio" in line for line in logs))
+        self.assertGreater(player.target_hp, 80)
         self.assertEqual(session.status, "ongoing")
-        self.assertIsNone(session.pending_coin_flip)
-        self.assertIsNone(session.pending_telegraph)
-        self.assertEqual(self.player.hp, hp_before)
-        self.assertFalse(self.player.right_arm_crippled)
-        self.assertFalse(self.player.bleeding)
-        self.assertTrue(any("anulou" in line.lower() or "bloqueou" in line.lower() for line in logs))
 
-    def test_unguarded_telegraphed_coin_flip_triggers_challenge_and_lucky_coin_saves(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        rng = _FixedSequenceRng(floats=[0.0], choices=[COIN_TAILS, COIN_HEADS])
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
+    def test_final_boss_cannot_be_finished_by_normal_attacks_and_requires_prece_stages(self) -> None:
+        player = self.catalog.create_player_state()
+        player.backpack = ["bomba_astral"]
+        boss = _make_enemy(self.catalog, "soberano_vazio", hp_override=10)
+        rng = _FixedSequenceRng(floats=[0.1, 0.99, 0.99], choice_index=0)
+        session = CombatSession(
+            player=player,
+            enemy=boss,
+            items_catalog=self.catalog.items,
+            prece_data=self.catalog.narrative.prece,
+            rng=rng,
+        )
 
-        cleaver_flip = next(atk for atk in enemy.attacks if atk.id == "cleaver_sever")
-        session.pending_telegraph = cleaver_flip
-
-        # Attack torso instead of guarding -> triggers coin flip
-        session.player_strike("torso")
-        self.assertEqual(session.status, "awaiting_coin_flip")
-        self.assertIsNotNone(session.pending_coin_flip)
-
-        hp_before_flip = self.player.hp
-        result = session.resolve_pending_coin_flip(COIN_HEADS, use_lucky_coin=True)
-        self.assertTrue(result.won)
-        self.assertEqual(result.rolls, (COIN_TAILS, COIN_HEADS))
+        # Normal attack cannot finish boss -> clamps at 1 HP with barrier message
+        atk_logs = session.player_attack()
+        self.assertEqual(boss.hp, 1)
+        self.assertTrue(boss.alive)
         self.assertEqual(session.status, "ongoing")
-        self.assertEqual(self.player.hp, hp_before_flip)
-        self.assertFalse(self.player.right_arm_crippled)
+        self.assertTrue(any("barreira" in line.lower() or "prece" in line.lower() for line in atk_logs))
 
-    def test_failed_coin_flip_cripples_arm_and_blocks_heavy_strike(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        rng = _FixedSequenceRng(floats=[0.0], choices=[COIN_TAILS])
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
-
-        cleaver_flip = next(atk for atk in enemy.attacks if atk.id == "cleaver_sever")
-        session.pending_telegraph = cleaver_flip
-
-        session.player_strike("torso")
-        self.assertEqual(session.status, "awaiting_coin_flip")
-
-        result = session.resolve_pending_coin_flip(COIN_HEADS, use_lucky_coin=False)
-        self.assertFalse(result.won)
-        self.assertTrue(self.player.right_arm_crippled)
-        self.assertTrue(self.player.bleeding)
-        self.assertLess(self.player.hp, 100.0)
-
-        # Heavy two-handed strike must now be blocked
-        self.assertFalse(session.can_heavy_strike())
-        torso_hp_before = enemy.get_part("torso").hp
-        logs = session.player_heavy_strike("torso")
-        self.assertFalse(session.last_action_accepted)
-        self.assertEqual(enemy.get_part("torso").hp, torso_hp_before)
-        self.assertTrue(any("braço" in line.lower() for line in logs))
-
-    def test_crippled_legs_reduce_flee_chance_and_combat_items_work(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        # Disable coin-flip arm so consecutive item turns stay in standard combat
-        enemy.get_part("weapon_arm").hp = 0
-        rng = _FixedSequenceRng(floats=[0.99])  # guaranteed flee fail
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
-
-        normal_flee = session.get_flee_chance()
-        cripple_limb(self.player, "legs")
-        self.assertLess(session.get_flee_chance(), normal_flee)
-
-        # Bleeding + bandage in combat
-        inflict_bleeding(self.player)
-        self.player.hp = 60.0
-        session.player_use_item("bandage")
-        self.assertTrue(session.last_action_accepted)
-        self.assertFalse(self.player.bleeding)
-
-        # Ration & torch also usable in combat per task spec
-        self.player.hunger = 30.0
-        session.player_use_item("ration")
-        self.assertTrue(session.last_action_accepted)
-        self.assertGreater(self.player.hunger, 50.0)
-
-        self.player.torch_timer = 0.0
-        session.player_use_item("torch")
-        self.assertTrue(session.last_action_accepted)
-        self.assertGreater(self.player.torch_timer, 0.0)
-
-    def test_enemy_telegraphs_coin_flip_and_severing_arm_cancels_it(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        rng = _FixedSequenceRng(floats=[0.0])
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
-
-        # Turn 1: striking torso triggers enemy telegraph for cleaver_sever
-        session.player_strike("torso")
-        self.assertIsNotNone(session.pending_telegraph)
-        self.assertEqual(session.pending_telegraph.id, "cleaver_sever")
-
-        # Turn 2: severing weapon_arm immediately cancels the pending telegraph
-        enemy.get_part("weapon_arm").hp = 10
-        logs = session.player_strike("weapon_arm")
-        self.assertTrue(enemy.get_part("weapon_arm").destroyed)
-        self.assertIsNone(session.pending_telegraph)
+        # Burst damage item also cannot bypass boss barrier
+        burst_logs = session.player_use_item(0)
+        self.assertEqual(boss.hp, 1)
+        self.assertTrue(boss.alive)
         self.assertEqual(session.status, "ongoing")
-        self.assertTrue(any("interrompido" in line.lower() for line in logs))
+        self.assertTrue(any("barreira" in line.lower() or "prece" in line.lower() for line in burst_logs))
 
-    def test_guard_halves_standard_attack_damage(self) -> None:
-        enemy = self._spawn_enemy("stalker_corridor")
-        # Destroy weapon_arm so only legs (crushing_lunge, 14 dmg) and torso (9 dmg) remain
-        enemy.get_part("weapon_arm").hp = 0
-        rng = _FixedSequenceRng(floats=[0.0])
-        session = CombatSession(self.player, enemy, self.catalog.items, rng=rng)
+        # Advance Prece emotional stages (3 required)
+        required = boss.prece_stages_required
+        self.assertEqual(required, 3)
 
-        hp_before = self.player.hp
-        session.player_guard()
-        # Crushing lunge is 14 dmg -> halved to 7 dmg when guarding
-        self.assertAlmostEqual(hp_before - self.player.hp, 7.0)
+        for stage in range(1, required):
+            # Keep player alive during scripted boss hits
+            player.target_hp = player.max_hp
+            player.displayed_hp = float(player.max_hp)
+            logs = session.player_prece()
+            self.assertEqual(boss.prece_stages_completed, stage)
+            self.assertEqual(session.status, "ongoing")
+            self.assertTrue(any("prece" in line.lower() for line in logs))
 
-    def test_lethal_coin_flip_defeats_player_on_loss(self) -> None:
-        adept = self._spawn_enemy("shadow_chamber", spawn_index=1)
-        rng = _FixedSequenceRng(floats=[0.0], choices=[COIN_TAILS])
-        session = CombatSession(self.player, adept, self.catalog.items, rng=rng)
+        # Final Prece seals and defeats the Final Boss!
+        player.target_hp = 0
+        player.displayed_hp = 12.0  # Even while rolling toward 0, final Prece saves the player!
+        final_logs = session.player_prece()
+        self.assertEqual(boss.prece_stages_completed, required)
+        self.assertEqual(session.status, "victory")
+        self.assertTrue(boss.is_defeated())
+        self.assertGreater(player.displayed_hp, 0.0)
+        self.assertTrue(any("prece" in line.lower() or "sel" in line.lower() for line in final_logs))
 
-        curse_flip = next(atk for atk in adept.attacks if atk.id == "void_curse_flip")
-        session.pending_telegraph = curse_flip
 
-        session.player_strike("torso")
-        self.assertEqual(session.status, "awaiting_coin_flip")
+class TestCourageAndSafeEccentricStatus(unittest.TestCase):
+    """Verifies AC-17, AC-18, AC-19: Courage (1 HP + SMAAAASH!!) and safe eccentric status."""
 
-        result = session.resolve_pending_coin_flip(COIN_HEADS, use_lucky_coin=False)
-        self.assertFalse(result.won)
-        self.assertEqual(self.player.hp, 0.0)
-        self.assertEqual(session.status, "defeat")
+    def setUp(self) -> None:
+        self.catalog = load_stage_07_catalog()
+
+    def test_courage_relics_increase_crit_and_willpower_chances_without_level_up(self) -> None:
+        player = self.catalog.create_player_state()
+        player.backpack = []
+        base = player.effective_courage(self.catalog.items)
+
+        player.add_item("amuleto_coragem")
+        with_amulet = player.effective_courage(self.catalog.items)
+        self.assertGreater(with_amulet, base)
+        self.assertGreater(get_smash_crit_chance(with_amulet), get_smash_crit_chance(base))
+        self.assertGreater(get_guts_survive_chance(with_amulet), get_guts_survive_chance(base))
+
+    def test_courage_triggers_1hp_willpower_survival_on_mortal_blow(self) -> None:
+        player = self.catalog.create_player_state()
+        player.target_hp = 20
+        player.displayed_hp = 20.0
+        player.backpack = ["amuleto_coragem"]
+        enemy = _make_enemy(self.catalog, "colosso_vazio")
+        # 1) player hit roll=0.1 (hits), 2) crit roll=0.99 (no crit), 3) guts roll=0.01 (survives!)
+        rng = _FixedSequenceRng(floats=[0.1, 0.99, 0.01], choice_index=0)
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            prece_data=self.catalog.narrative.prece,
+            rng=rng,
+        )
+
+        logs = session.player_attack()
+
+        self.assertTrue(session.last_guts_survived)
+        self.assertEqual(player.target_hp, 1)
+        self.assertTrue(any("1 hp" in line.lower() or "coragem" in line.lower() for line in logs))
+
+    def test_courage_triggers_smaaash_critical_hit_with_amplified_damage(self) -> None:
+        player = self.catalog.create_player_state()
+        player.backpack = ["insignia_destemor"]
+
+        enemy_normal = _make_enemy(self.catalog, "sentinela_fenda")
+        rng_normal = _FixedSequenceRng(floats=[0.1, 0.99, 0.99], choice_index=0)
+        session_normal = CombatSession(
+            player=player,
+            enemy=enemy_normal,
+            items_catalog=self.catalog.items,
+            advantage="player_advantage",
+            rng=rng_normal,
+        )
+        session_normal.player_attack()
+        normal_damage = enemy_normal.max_hp - enemy_normal.hp
+
+        enemy_crit = _make_enemy(self.catalog, "sentinela_fenda")
+        # hit=0.1 (hits), crit=0.01 (SMAAAASH!!)
+        rng_crit = _FixedSequenceRng(floats=[0.1, 0.01], choice_index=0)
+        session_crit = CombatSession(
+            player=player,
+            enemy=enemy_crit,
+            items_catalog=self.catalog.items,
+            advantage="player_advantage",
+            rng=rng_crit,
+        )
+        crit_logs = session_crit.player_attack()
+        crit_damage = enemy_crit.max_hp - enemy_crit.hp
+
+        self.assertTrue(session_crit.last_smash)
+        self.assertGreater(crit_damage, normal_damage)
+        self.assertTrue(any("SMAAAASH!!" in line for line in crit_logs))
+
+    def test_eccentric_status_lowers_accuracy_never_locks_turn_and_is_curable(self) -> None:
+        player = self.catalog.create_player_state()
+        player.backpack = ["tonico_lucidez"]
+
+        normal_hit = get_combat_hit_chance(player)
+        self.assertFalse(is_movement_inverted(player))
+
+        msg = inflict_eccentric_status(player, ECCENTRIC_STATUS_ID)
+        self.assertIsNotNone(msg)
+        self.assertEqual(player.status, ECCENTRIC_STATUS_ID)
+        self.assertTrue(is_movement_inverted(player))
+
+        dizzy_hit = get_combat_hit_chance(player)
+        self.assertLess(dizzy_hit, normal_hit)
+        self.assertGreater(dizzy_hit, 0.5)
+
+        # In combat, player can still attack (never locked out, never self-harm)
+        enemy = _make_enemy(self.catalog, "espectro_espelho")
+        # Roll 0.85 -> misses under vertigem (0.80), would have hit normally (0.95)
+        rng = _FixedSequenceRng(floats=[0.85], choice_index=0)
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            advantage="player_advantage",
+            rng=rng,
+        )
+        hp_before = player.target_hp
+        miss_logs = session.player_attack()
+        self.assertTrue(session.last_action_accepted)
+        self.assertEqual(player.target_hp, hp_before, "Eccentric status must never cause self-harm.")
+        self.assertTrue(any("errou" in line.lower() or "vertigem" in line.lower() for line in miss_logs))
+
+        # Cure via Tônico de Lucidez
+        session.player_use_item(0)
+        self.assertIsNone(player.status)
+        self.assertFalse(is_movement_inverted(player))
+
+        # Reject forbidden lockout statuses
+        with self.assertRaises(ValueError):
+            inflict_eccentric_status(player, "stun")
+        with self.assertRaises(ValueError):
+            inflict_eccentric_status(player, "paralisia")
+
+        # Direct cure helper works cleanly
+        inflict_eccentric_status(player, ECCENTRIC_STATUS_ID)
+        self.assertTrue(cure_eccentric_status(player))
+        self.assertIsNone(player.status)
+
+
+class TestContactAdvantageItemsAndDrops(unittest.TestCase):
+    """Verifies AC-12, AC-13, AC-15, AC-16 in combat."""
+
+    def setUp(self) -> None:
+        self.catalog = load_stage_07_catalog()
+
+    def test_contact_advantage_controls_turn_initiative(self) -> None:
+        # Player advantage: enemy does not counter on turn 1
+        p_adv = self.catalog.create_player_state()
+        e_adv = _make_enemy(self.catalog, "espectro_espelho")
+        s_adv = CombatSession(
+            player=p_adv,
+            enemy=e_adv,
+            items_catalog=self.catalog.items,
+            advantage="player_advantage",
+            rng=_FixedSequenceRng(floats=[0.1, 0.99]),
+        )
+        s_adv.player_attack()
+        self.assertEqual(p_adv.target_hp, p_adv.max_hp)
+        self.assertLess(e_adv.hp, e_adv.max_hp)
+
+        # Enemy advantage: enemy strikes immediately on combat start
+        p_ambush = self.catalog.create_player_state()
+        e_ambush = _make_enemy(self.catalog, "espectro_espelho")
+        s_ambush = CombatSession(
+            player=p_ambush,
+            enemy=e_ambush,
+            items_catalog=self.catalog.items,
+            advantage="enemy_advantage",
+            rng=_FixedSequenceRng(floats=[0.99], choice_index=1),
+        )
+        self.assertLess(p_ambush.target_hp, p_ambush.max_hp)
+        self.assertEqual(s_ambush.status, "ongoing")
+
+    def test_burst_item_and_passive_relic_usage_and_descriptions(self) -> None:
+        player = self.catalog.create_player_state()
+        player.backpack = ["cristal_faisca", "amuleto_coragem"]
+
+        # Description is non-empty Portuguese text
+        self.assertIn("45", describe_item(self.catalog.items["cristal_faisca"]))
+        self.assertIn("Coragem", describe_item(self.catalog.items["amuleto_coragem"]))
+
+        # Passive relic cannot be consumed
+        ok, msg, _ = use_backpack_item(player, 1, self.catalog.items, in_combat=True)
+        self.assertFalse(ok)
+        self.assertIn("passiva", msg.lower())
+        self.assertEqual(len(player.backpack), 2)
+
+        # Burst item deals damage in combat and finishes low-HP enemy
+        enemy = _make_enemy(self.catalog, "eco_errante", hp_override=34)
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            rng=_FixedSequenceRng(floats=[0.01], choice_index=0),
+        )
+        session.player_use_item(0)
+        self.assertEqual(session.status, "victory")
+        self.assertIn(session.dropped_item_id, enemy.drop_pool)
+
+    def test_roll_enemy_drop_respects_drop_chance(self) -> None:
+        enemy = _make_enemy(self.catalog, "eco_errante")
+        self.assertIn(
+            roll_enemy_drop(enemy, _FixedSequenceRng(floats=[0.05], choice_index=0)),
+            enemy.drop_pool,
+        )
+        self.assertIsNone(
+            roll_enemy_drop(enemy, _FixedSequenceRng(floats=[0.95], choice_index=0))
+        )
+
+    def test_defend_halves_damage_and_boss_cannot_be_fled(self) -> None:
+        player_normal = self.catalog.create_player_state()
+        enemy_a = _make_enemy(self.catalog, "colosso_vazio")
+        s_normal = CombatSession(
+            player=player_normal,
+            enemy=enemy_a,
+            items_catalog=self.catalog.items,
+            rng=_FixedSequenceRng(floats=[0.99], choice_index=0),
+        )
+        s_normal.player_attack()
+        dmg_normal = player_normal.max_hp - player_normal.target_hp
+
+        player_guard = self.catalog.create_player_state()
+        enemy_b = _make_enemy(self.catalog, "colosso_vazio")
+        s_guard = CombatSession(
+            player=player_guard,
+            enemy=enemy_b,
+            items_catalog=self.catalog.items,
+            rng=_FixedSequenceRng(floats=[0.99], choice_index=0),
+        )
+        s_guard.player_defend()
+        dmg_guard = player_guard.max_hp - player_guard.target_hp
+        self.assertLess(dmg_guard, dmg_normal)
+
+        # Cannot flee from Final Boss
+        boss = _make_enemy(self.catalog, "soberano_vazio")
+        s_boss = CombatSession(
+            player=self.catalog.create_player_state(),
+            enemy=boss,
+            items_catalog=self.catalog.items,
+            rng=_FixedSequenceRng(floats=[0.0]),
+        )
+        s_boss.player_flee()
+        self.assertFalse(s_boss.last_action_accepted)
+        self.assertEqual(s_boss.status, "ongoing")
+
+        # Can flee from normal enemy
+        normal_enemy = _make_enemy(self.catalog, "eco_errante")
+        s_flee = CombatSession(
+            player=self.catalog.create_player_state(),
+            enemy=normal_enemy,
+            items_catalog=self.catalog.items,
+            rng=_FixedSequenceRng(floats=[0.1]),
+        )
+        s_flee.player_flee()
+        self.assertEqual(s_flee.status, "fled")
 
 
 if __name__ == "__main__":

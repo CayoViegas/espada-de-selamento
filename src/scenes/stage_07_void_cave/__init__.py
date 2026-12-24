@@ -1,1 +1,1 @@
-"""Stage 07 (Caverna do Vazio) — Fear & Hunger inspired survival RPG scene package."""
+"""Stage 07 (Caverna do Vazio) — EarthBound-inspired Solo RPG scene package."""

@@ -1,93 +1,38 @@
 {
-  "dialogues": {
-    "void_adept_encounter": {
-      "start_node_id": "greeting",
-      "nodes": {
-        "greeting": {
-          "speaker": "Adepto do Vazio",
-          "text": "Pare, portador da Espada de Selamento. O 7º Selo pertence ao Vazio. Por que eu deixaria você passar?",
-          "choices": [
-            {
-              "id": "deceive_seal",
-              "label": "Mentir: 'O Selo racha — vim reforçar a barreira do Vazio.'",
-              "next_node_id": "deception_check",
-              "required_item_id": null,
-              "consume_item": false,
-              "outcome": "continue",
-              "response_text": "O Adepto estreita os olhos sob o capuz..."
-            },
-            {
-              "id": "offer_coin",
-              "label": "Barganhar: Oferecer 1 Moeda da Sorte como tributo.",
-              "next_node_id": null,
-              "required_item_id": "lucky_coin",
-              "consume_item": true,
-              "outcome": "pacify",
-              "response_text": "O Adepto recolhe a Moeda da Sorte em silêncio e abre caminho para o Altar do 7º Selo."
-            },
-            {
-              "id": "offer_ration",
-              "label": "Barganhar: Oferecer 1 Carne Seca ao guardião faminto.",
-              "next_node_id": null,
-              "required_item_id": "ration",
-              "consume_item": true,
-              "outcome": "pacify",
-              "response_text": "Faminto há eras, o Adepto aceita a provisão e se afasta da passagem sem erguer o cajado."
-            },
-            {
-              "id": "challenge",
-              "label": "Ameaçar: 'Saia da frente ou a Espada de Selamento o cortará.'",
-              "next_node_id": null,
-              "required_item_id": null,
-              "consume_item": false,
-              "outcome": "combat",
-              "response_text": "O Adepto ergue o cajado rúnico! 'Então sangre pelo Vazio!'"
-            },
-            {
-              "id": "retreat",
-              "label": "Recuar lentamente para as sombras.",
-              "next_node_id": null,
-              "required_item_id": null,
-              "consume_item": false,
-              "outcome": "retreat",
-              "response_text": "Você dá passos para trás antes que o Adepto invoque sua maldição."
-            }
-          ]
-        },
-        "deception_check": {
-          "speaker": "Adepto do Vazio",
-          "text": "'Reforçar a barreira?' Ele observa sua lâmina brilhando com runas antigas. 'Prove que conhece o pacto.'",
-          "choices": [
-            {
-              "id": "recite_pact",
-              "label": "'Se o 7º Selo ruir sem controle, a caverna desaba sobre todos nós.'",
-              "next_node_id": null,
-              "required_item_id": null,
-              "consume_item": false,
-              "outcome": "pacify",
-              "response_text": "Convencido pela sua calma, o Adepto baixa o cajado e libera a passagem para o Altar."
-            },
-            {
-              "id": "bluff_fail",
-              "label": "'Não devo explicações a servos do Vazio!'",
-              "next_node_id": null,
-              "required_item_id": null,
-              "consume_item": false,
-              "outcome": "combat",
-              "response_text": "'Mentiroso!' O Adepto canaliza energia sombria e inicia o combate!"
-            },
-            {
-              "id": "step_back",
-              "label": "Encerrar a conversa e recuar.",
-              "next_node_id": null,
-              "required_item_id": null,
-              "consume_item": false,
-              "outcome": "retreat",
-              "response_text": "Você recua com cautela antes que a tensão vire batalha."
-            }
-          ]
-        }
-      }
+  "stage_intro": [
+    "Você adentra sozinho a Caverna do Vazio, empunhando a Espada de Selamento.",
+    "Sua mochila comporta poucos itens — cada cura, explosivo ou relíquia de Coragem faz diferença."
+  ],
+  "stage_victory": [
+    "O 7º Selo Cósmico desperta sob a luz da Espada de Selamento!",
+    "A Caverna do Vazio silencia enquanto você retorna ao Lobby."
+  ],
+  "defeat_message": "O contador de HP chegou a zero na escuridão da Caverna do Vazio.",
+  "prece": {
+    "command_label": "Prece",
+    "normal_battle_heal_amount": 14,
+    "normal_battle_messages": [
+      "Você fecha os olhos e faz uma Prece silenciosa. A Espada de Selamento aquece suas mãos (+14 HP).",
+      "Sua Prece ecoa pelas paredes de cristal do Vazio, renovando sua calma e vigor (+14 HP).",
+      "Mesmo sozinho no fundo da caverna, a lembrança da sua jornada sustenta seu coração (+14 HP)."
+    ],
+    "boss_intro_message": "O Soberano do Vazio envolve o 7º Selo em uma barreira intransponível!",
+    "boss_victory_message": "A última Prece desfaz a barreira do Vazio! O Soberano se dissipa e libera o Altar do 7º Selo."
+  },
+  "inscriptions": {
+    "inscricao_entrada": {
+      "title": "Estela do Portador Solitário",
+      "lines": [
+        "\"Quem atravessa a Caverna do Vazio caminha só. Surpreenda inimigos pelas costas para agir primeiro.\"",
+        "\"Se o dano for mortal, não entre em pânico: cure-se antes que o contador de HP chegue a zero.\""
+      ]
+    },
+    "inscricao_prece_chefe": {
+      "title": "Inscrição da Antecâmara do Selo",
+      "lines": [
+        "\"Diante do Soberano do Vazio, a lâmina sozinha jamais bastará para concluir o selamento.\"",
+        "\"Quando tudo parecer perdido na Câmara do Chefe, use sua Prece repetidas vezes até que o eco da Espada de Selamento quebre a barreira.\""
+      ]
     }
   }
 }

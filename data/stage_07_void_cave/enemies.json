@@ -1,285 +1,221 @@
 {
   "enemies": {
-    "void_pursuer": {
-      "name": "Perseguidor do Vazio",
-      "description": "Guardião corrompido que ronda o corredor com um cutelo sombrio. Lutá-lo sem preparo custa caro — mas suas pernas são vulneráveis a armadilhas.",
-      "xp_reward": 0,
-      "speed": 68.0,
-      "aggro_radius": 135.0,
-      "bait_vulnerable": false,
-      "trap_vulnerable": true,
-      "dialogue_id": null,
-      "sprite_key": "void_pursuer",
-      "parts": [
-        {
-          "id": "weapon_arm",
-          "name": "Braço do Cutelo",
-          "max_hp": 32,
-          "hit_chance": 0.85,
-          "role": "weapon",
-          "disables_attack_ids": ["cleaver_sever", "heavy_slash"],
-          "destroyed_label": "Decepado"
-        },
-        {
-          "id": "legs",
-          "name": "Pernas",
-          "max_hp": 26,
-          "hit_chance": 0.90,
-          "role": "legs",
-          "disables_attack_ids": ["crushing_lunge"],
-          "destroyed_label": "Mutiladas"
-        },
-        {
-          "id": "torso",
-          "name": "Torso",
-          "max_hp": 70,
-          "hit_chance": 0.95,
-          "role": "torso",
-          "disables_attack_ids": [],
-          "destroyed_label": "Destruído"
-        },
-        {
-          "id": "head",
-          "name": "Cabeça",
-          "max_hp": 28,
-          "hit_chance": 0.45,
-          "role": "head",
-          "disables_attack_ids": [],
-          "destroyed_label": "Destruída"
-        }
-      ],
-      "attacks": [
-        {
-          "id": "heavy_slash",
-          "name": "Corte do Cutelo",
-          "damage": 18,
-          "source_part_id": "weapon_arm",
-          "is_coin_flip": false,
-          "telegraph_text": "",
-          "inflicts_bleeding": true,
-          "inflicts_infection": false,
-          "cripples_limb": null,
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 0
-        },
-        {
-          "id": "cleaver_sever",
-          "name": "Talho Decepador",
-          "damage": 24,
-          "source_part_id": "weapon_arm",
-          "is_coin_flip": true,
-          "telegraph_text": "O Perseguidor ergue o cutelo sombrio para decepar seu braço! (Use GUARDAR)",
-          "inflicts_bleeding": true,
-          "inflicts_infection": false,
-          "cripples_limb": "right_arm",
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 35
-        },
-        {
-          "id": "crushing_lunge",
-          "name": "Investida Brutal",
-          "damage": 14,
-          "source_part_id": "legs",
-          "is_coin_flip": false,
-          "telegraph_text": "",
-          "inflicts_bleeding": false,
-          "inflicts_infection": false,
-          "cripples_limb": null,
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 0
-        },
-        {
-          "id": "desperate_slam",
-          "name": "Impacto do Vazio",
-          "damage": 9,
-          "source_part_id": "torso",
-          "is_coin_flip": false,
-          "telegraph_text": "",
-          "inflicts_bleeding": false,
-          "inflicts_infection": false,
-          "cripples_limb": null,
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 0
-        }
-      ]
-    },
-    "void_hound": {
-      "name": "Fera do Vazio",
-      "description": "Cão abissal faminto que fareja a câmara. Pode ser distraído se você arremessar Carne Seca longe da passagem.",
-      "xp_reward": 0,
-      "speed": 84.0,
-      "aggro_radius": 120.0,
-      "bait_vulnerable": true,
-      "trap_vulnerable": true,
-      "dialogue_id": null,
-      "sprite_key": "void_hound",
-      "parts": [
-        {
-          "id": "claws",
-          "name": "Garras Dianteiras",
-          "max_hp": 22,
-          "hit_chance": 0.85,
-          "role": "weapon",
-          "disables_attack_ids": ["rending_claws"],
-          "destroyed_label": "Quebradas"
-        },
-        {
-          "id": "legs",
-          "name": "Patas",
-          "max_hp": 20,
-          "hit_chance": 0.88,
-          "role": "legs",
-          "disables_attack_ids": [],
-          "destroyed_label": "Mutiladas"
-        },
-        {
-          "id": "torso",
-          "name": "Torso",
-          "max_hp": 52,
-          "hit_chance": 0.92,
-          "role": "torso",
-          "disables_attack_ids": [],
-          "destroyed_label": "Destruído"
-        },
-        {
-          "id": "head",
-          "name": "Mandíbula",
-          "max_hp": 24,
-          "hit_chance": 0.55,
-          "role": "head",
-          "disables_attack_ids": ["abyssal_bite"],
-          "destroyed_label": "Esmagada"
-        }
-      ],
-      "attacks": [
-        {
-          "id": "rending_claws",
-          "name": "Garras Dilacerantes",
-          "damage": 14,
-          "source_part_id": "claws",
-          "is_coin_flip": false,
-          "telegraph_text": "",
-          "inflicts_bleeding": true,
-          "inflicts_infection": false,
-          "cripples_limb": null,
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 0
-        },
-        {
-          "id": "abyssal_bite",
-          "name": "Mordida do Abismo",
-          "damage": 20,
-          "source_part_id": "head",
-          "is_coin_flip": true,
-          "telegraph_text": "A Fera do Vazio abre a mandíbula para arrancar suas pernas! (Use GUARDAR)",
-          "inflicts_bleeding": true,
-          "inflicts_infection": true,
-          "cripples_limb": "legs",
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 30
-        },
-        {
-          "id": "feral_ram",
-          "name": "Avanço Feroz",
-          "damage": 8,
-          "source_part_id": "torso",
-          "is_coin_flip": false,
-          "telegraph_text": "",
-          "inflicts_bleeding": false,
-          "inflicts_infection": false,
-          "cripples_limb": null,
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 0
-        }
-      ]
-    },
-    "void_adept": {
-      "name": "Adepto do Vazio",
-      "description": "Sacerdote sombrio que vigia o acesso ao 7º Selo. Ainda conserva a razão — talvez possa ser enganado ou barganhado sem derramar sangue.",
-      "xp_reward": 0,
-      "speed": 48.0,
+    "eco_errante": {
+      "name": "Eco Errante",
+      "description": "Fragmento fraco do Vazio que vagueia pela galeria. Frequentemente derrotado em vitória automática.",
+      "tier": "easy",
+      "is_boss": false,
+      "max_hp": 34,
+      "attack_power": 10,
+      "defense": 1,
+      "speed": 52.0,
       "aggro_radius": 95.0,
-      "bait_vulnerable": false,
-      "trap_vulnerable": false,
-      "dialogue_id": "void_adept_encounter",
-      "sprite_key": "void_adept",
-      "parts": [
-        {
-          "id": "weapon_arm",
-          "name": "Braço do Cajado",
-          "max_hp": 26,
-          "hit_chance": 0.85,
-          "role": "weapon",
-          "disables_attack_ids": ["void_curse_flip", "shadow_bolt"],
-          "destroyed_label": "Decepado"
-        },
-        {
-          "id": "legs",
-          "name": "Pernas",
-          "max_hp": 22,
-          "hit_chance": 0.90,
-          "role": "legs",
-          "disables_attack_ids": [],
-          "destroyed_label": "Mutiladas"
-        },
-        {
-          "id": "torso",
-          "name": "Torso",
-          "max_hp": 58,
-          "hit_chance": 0.95,
-          "role": "torso",
-          "disables_attack_ids": [],
-          "destroyed_label": "Destruído"
-        },
-        {
-          "id": "head",
-          "name": "Cabeça",
-          "max_hp": 24,
-          "hit_chance": 0.50,
-          "role": "head",
-          "disables_attack_ids": [],
-          "destroyed_label": "Destruída"
-        }
-      ],
+      "auto_win_chance": 0.80,
+      "drop_chance": 0.20,
+      "drop_pool": ["pocao_brasa", "tonico_lucidez"],
+      "sprite_key": "eco_errante",
+      "battle_sprite_key": "eco_errante",
       "attacks": [
         {
-          "id": "shadow_bolt",
-          "name": "Raio do Vazio",
+          "id": "sopro_eco",
+          "name": "Sopro do Eco",
+          "damage": 12,
+          "message": "Eco Errante lança um sopro frio pela caverna!",
+          "inflicts_status": null,
+          "status_chance": 0.0
+        },
+        {
+          "id": "investida_leve",
+          "name": "Investida Etérea",
           "damage": 15,
-          "source_part_id": "weapon_arm",
-          "is_coin_flip": false,
-          "telegraph_text": "",
-          "inflicts_bleeding": false,
-          "inflicts_infection": true,
-          "cripples_limb": null,
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 0
+          "message": "Eco Errante avança contra a Espada de Selamento!",
+          "inflicts_status": null,
+          "status_chance": 0.0
+        }
+      ]
+    },
+    "larva_sombria": {
+      "name": "Larva do Vazio",
+      "description": "Criatura rastejante das fendas iniciais. Frágil diante do portador da Espada de Selamento.",
+      "tier": "easy",
+      "is_boss": false,
+      "max_hp": 38,
+      "attack_power": 11,
+      "defense": 2,
+      "speed": 48.0,
+      "aggro_radius": 90.0,
+      "auto_win_chance": 0.75,
+      "drop_chance": 0.18,
+      "drop_pool": ["pocao_brasa", "cristal_faisca"],
+      "sprite_key": "larva_sombria",
+      "battle_sprite_key": "larva_sombria",
+      "attacks": [
+        {
+          "id": "mordida_vazio",
+          "name": "Mordida Sombria",
+          "damage": 14,
+          "message": "Larva do Vazio morde com presas de obsidiana!",
+          "inflicts_status": null,
+          "status_chance": 0.0
         },
         {
-          "id": "void_curse_flip",
-          "name": "Sentença do Vazio",
+          "id": "esporo_oscilante",
+          "name": "Esporo Oscilante",
+          "damage": 10,
+          "message": "Larva do Vazio libera esporos estranhos!",
+          "inflicts_status": "vertigem_vazio",
+          "status_chance": 0.30
+        }
+      ]
+    },
+    "espectro_espelho": {
+      "name": "Espectro do Espelho",
+      "description": "Aparição que distorce a percepção de direção com a Vertigem do Vazio.",
+      "tier": "medium",
+      "is_boss": false,
+      "max_hp": 72,
+      "attack_power": 18,
+      "defense": 3,
+      "speed": 64.0,
+      "aggro_radius": 115.0,
+      "auto_win_chance": 0.0,
+      "drop_chance": 0.22,
+      "drop_pool": ["tonico_lucidez", "pocao_brasa", "cristal_faisca"],
+      "sprite_key": "espectro_espelho",
+      "battle_sprite_key": "espectro_espelho",
+      "attacks": [
+        {
+          "id": "reflexo_invertido",
+          "name": "Reflexo Invertido",
+          "damage": 20,
+          "message": "Espectro do Espelho distorce o espaço ao seu redor!",
+          "inflicts_status": "vertigem_vazio",
+          "status_chance": 0.55
+        },
+        {
+          "id": "corte_espectral",
+          "name": "Corte Espectral",
+          "damage": 26,
+          "message": "Espectro do Espelho atravessa sua guarda com lâminas de eco!",
+          "inflicts_status": null,
+          "status_chance": 0.0
+        }
+      ]
+    },
+    "sentinela_fenda": {
+      "name": "Sentinela da Fenda",
+      "description": "Guardião silencioso do Abismo Invertido que testa o ritmo do contador rolante.",
+      "tier": "medium",
+      "is_boss": false,
+      "max_hp": 80,
+      "attack_power": 20,
+      "defense": 4,
+      "speed": 58.0,
+      "aggro_radius": 110.0,
+      "auto_win_chance": 0.0,
+      "drop_chance": 0.20,
+      "drop_pool": ["elixir_selamento", "cristal_faisca"],
+      "sprite_key": "sentinela_fenda",
+      "battle_sprite_key": "sentinela_fenda",
+      "attacks": [
+        {
+          "id": "lanca_abissal",
+          "name": "Lança Abissal",
+          "damage": 28,
+          "message": "Sentinela da Fenda dispara uma lança de energia sombria!",
+          "inflicts_status": null,
+          "status_chance": 0.0
+        },
+        {
+          "id": "pulso_gravitacional",
+          "name": "Pulso do Abismo",
           "damage": 22,
-          "source_part_id": "weapon_arm",
-          "is_coin_flip": true,
-          "telegraph_text": "O Adepto canaliza a Sentença do Vazio em seu cajado! (Use GUARDAR)",
-          "inflicts_bleeding": false,
-          "inflicts_infection": true,
-          "cripples_limb": null,
-          "coin_flip_lethal": true,
-          "coin_flip_damage": 999
+          "message": "Sentinela da Fenda faz a caverna girar sob seus pés!",
+          "inflicts_status": "vertigem_vazio",
+          "status_chance": 0.35
+        }
+      ]
+    },
+    "colosso_vazio": {
+      "name": "Colosso do Vazio",
+      "description": "Ameaça pesada da Antecâmara do Selo. Seus golpes fazem o HP rolar rápido — use a mochila com sabedoria.",
+      "tier": "hard",
+      "is_boss": false,
+      "max_hp": 135,
+      "attack_power": 30,
+      "defense": 6,
+      "speed": 54.0,
+      "aggro_radius": 125.0,
+      "auto_win_chance": 0.0,
+      "drop_chance": 0.25,
+      "drop_pool": ["elixir_selamento", "bomba_astral"],
+      "sprite_key": "colosso_vazio",
+      "battle_sprite_key": "colosso_vazio",
+      "attacks": [
+        {
+          "id": "martelo_vazio",
+          "name": "Martelo do Vazio",
+          "damage": 44,
+          "message": "Colosso do Vazio golpeia o chão com força esmagadora!",
+          "inflicts_status": null,
+          "status_chance": 0.0
         },
         {
-          "id": "weak_push",
-          "name": "Repulsão Sombria",
-          "damage": 8,
-          "source_part_id": "torso",
-          "is_coin_flip": false,
-          "telegraph_text": "",
-          "inflicts_bleeding": false,
-          "inflicts_infection": false,
-          "cripples_limb": null,
-          "coin_flip_lethal": false,
-          "coin_flip_damage": 0
+          "id": "rugido_abissal",
+          "name": "Rugido Abissal",
+          "damage": 32,
+          "message": "Colosso do Vazio ruge, invertendo seus sentidos!",
+          "inflicts_status": "vertigem_vazio",
+          "status_chance": 0.45
+        }
+      ]
+    },
+    "soberano_vazio": {
+      "name": "Soberano do Vazio",
+      "description": "Entidade antiga que guarda o 7º Selo Cósmico. Nenhuma lâmina sozinha atravessa sua barreira final.",
+      "tier": "boss",
+      "is_boss": true,
+      "max_hp": 210,
+      "attack_power": 34,
+      "defense": 6,
+      "speed": 40.0,
+      "aggro_radius": 135.0,
+      "auto_win_chance": 0.0,
+      "drop_chance": 0.0,
+      "drop_pool": [],
+      "sprite_key": "soberano_vazio",
+      "battle_sprite_key": "soberano_vazio",
+      "prece_stages_required": 3,
+      "prece_messages": [
+        "Você eleva uma Prece solitária na escuridão. A Espada de Selamento responde com um brilho dourado — a barreira do Soberano estremece!",
+        "Sua Prece atravessa os ecos das seis fases vencidas. As runas do Lobby ressoam em sua lâmina e racham o manto do Soberano do Vazio!",
+        "Na Prece final, você oferece toda a coragem da sua jornada solo. Uma onda de luz sela o Soberano do Vazio de uma vez por todas!"
+      ],
+      "normal_attack_barrier_message": "A lâmina atinge a barreira intacta do Soberano! Só uma Prece sincera pode romper esse selo.",
+      "attacks": [
+        {
+          "id": "colapso_estelar",
+          "name": "Colapso do Vazio",
+          "damage": 48,
+          "message": "Soberano do Vazio dobra o espaço ao redor de você!",
+          "inflicts_status": null,
+          "status_chance": 0.0
+        },
+        {
+          "id": "espiral_ecos",
+          "name": "Espiral de Ecos",
+          "damage": 36,
+          "message": "Soberano do Vazio sussurra ecos que embaralham sua percepção!",
+          "inflicts_status": "vertigem_vazio",
+          "status_chance": 0.50
+        },
+        {
+          "id": "decreto_silencio",
+          "name": "Decreto do Silêncio",
+          "damage": 56,
+          "message": "Soberano do Vazio desfere um golpe devastador — o contador de HP dispara!",
+          "inflicts_status": null,
+          "status_chance": 0.0
         }
       ]
     }

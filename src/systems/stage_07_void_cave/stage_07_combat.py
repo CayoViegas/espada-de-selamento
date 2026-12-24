@@ -1,406 +1,390 @@
-"""Turn-based surgical combat engine for Stage 07 (Caverna do Vazio)."""
+"""EarthBound-inspired solo turn-based combat engine for Stage 07 (Caverna do Vazio)."""
+import math
 import random
 
 from src.entities.stage_07_void_cave.stage_07_models import (
-    BodyPartState,
+    ECCENTRIC_STATUS_ID,
+    ECCENTRIC_STATUS_NAME,
     EnemyAttackData,
     EnemyState,
     ItemData,
-    PlayerSurvivalState,
+    PlayerState,
+    PreceNarrativeData,
 )
 from src.systems.stage_07_void_cave.stage_07_survival import (
-    COIN_HEADS,
-    COIN_TAILS,
-    CoinFlipChallenge,
-    CoinFlipResult,
-    apply_combat_turn_attrition,
-    can_use_heavy_strike,
-    cripple_limb,
-    get_accuracy_penalty,
-    get_attack_damage_multiplier,
-    inflict_bleeding,
-    inflict_infection,
-    is_player_dead,
-    resolve_coin_flip,
-    use_item,
+    SMASH_DAMAGE_MULTIPLIER,
+    apply_player_heal,
+    cure_eccentric_status,
+    get_combat_hit_chance,
+    get_guts_survive_chance,
+    get_smash_crit_chance,
+    inflict_eccentric_status,
+    use_backpack_item,
 )
 
-BASE_STRIKE_DAMAGE = 18
-BASE_HEAVY_STRIKE_DAMAGE = 30
-HEAD_EXPOSED_HIT_BONUS = 0.35
-BASE_FLEE_CHANCE = 0.50
-FLEE_ENEMY_LEGS_BONUS = 0.30
-FLEE_PLAYER_LEGS_PENALTY = 0.30
-PRE_COMBAT_TRAP_TORSO_DAMAGE = 10
+DEFAULT_ROLLING_HP_RATE = 12.0
+DEFAULT_ROLLING_HEAL_RATE = 55.0
+BASE_FLEE_CHANCE = 0.72
+EASY_FLEE_CHANCE = 0.90
+ECCENTRIC_COMBAT_DURATION_TURNS = 3
 
-__all__ = [
-    "COIN_HEADS",
-    "COIN_TAILS",
-    "CoinFlipChallenge",
-    "CoinFlipResult",
-    "CombatSession",
-    "resolve_coin_flip",
-]
+
+def roll_enemy_drop(enemy: EnemyState, rng: random.Random) -> str | None:
+    """Rolls a low-probability item drop from the enemy's drop_pool."""
+    if enemy.is_boss or enemy.drop_chance <= 0.0 or not enemy.drop_pool:
+        return None
+    if rng.random() < enemy.drop_chance:
+        return rng.choice(enemy.drop_pool)
+    return None
 
 
 class CombatSession:
-    """Manages one Zero-XP surgical turn-based battle in Stage 07."""
+    """Solo turn-based battle with real-time Rolling HP, Prece, Courage, and safe status."""
 
     def __init__(
         self,
-        player: PlayerSurvivalState,
+        player: PlayerState,
         enemy: EnemyState,
         items_catalog: dict[str, ItemData],
-        ambient_darkness: float = 0.75,
+        prece_data: PreceNarrativeData | None = None,
+        advantage: str = "neutral",
+        rolling_hp_rate: float = DEFAULT_ROLLING_HP_RATE,
+        rolling_heal_rate: float = DEFAULT_ROLLING_HEAL_RATE,
         rng: random.Random | None = None,
     ) -> None:
         self.player = player
         self.enemy = enemy
         self.items_catalog = items_catalog
-        self.ambient_darkness = ambient_darkness
+        self.prece_data = prece_data if prece_data is not None else PreceNarrativeData()
+        self.advantage = advantage
+        self.rolling_hp_rate = max(1.0, float(rolling_hp_rate))
+        self.rolling_heal_rate = max(1.0, float(rolling_heal_rate))
         self.rng = rng if rng is not None else random.Random()
 
         self.status: str = "ongoing"
         self.turn_number: int = 1
         self.guarding: bool = False
-        self.pending_telegraph: EnemyAttackData | None = None
-        self.pending_coin_flip: CoinFlipChallenge | None = None
-        self.pending_coin_flip_attack: EnemyAttackData | None = None
         self.last_action_accepted: bool = True
-        self.xp_gained: int = 0
-        self.combat_log: list[str] = [
-            f"Encontro na Caverna do Vazio: {enemy.name} bloqueia seu caminho! "
-            "(Combates não concedem XP — sobreviva gastando o mínimo possível.)"
-        ]
-
-        self._apply_pre_combat_trap_state()
-
-    def _apply_pre_combat_trap_state(self) -> None:
-        if not self.enemy.legs_severed_pre_combat:
-            return
-        for part in self.enemy.parts:
-            if part.role == "legs" or part.id == "legs":
-                part.hp = 0
-            elif part.role == "torso" and part.hp == part.max_hp:
-                part.take_damage(min(PRE_COMBAT_TRAP_TORSO_DAMAGE, max(0, part.max_hp - 1)))
-        self._append_log(
-            f"{self.enemy.name} inicia o combate com as pernas mutiladas pela Armadilha de Garra!"
+        self.last_smash: bool = False
+        self.last_guts_survived: bool = False
+        self.last_prece_stage: int = 0
+        self.dropped_item_id: str | None = None
+        self._player_free_first_turn: bool = advantage == "player_advantage"
+        self._eccentric_turns_remaining: int = (
+            ECCENTRIC_COMBAT_DURATION_TURNS
+            if player.status == ECCENTRIC_STATUS_ID
+            else 0
         )
+
+        self.combat_log: list[str] = []
+        if advantage == "player_advantage":
+            self._append_log(
+                f"Vantagem! Você surpreendeu {enemy.name} pelas costas e age primeiro!"
+            )
+        elif advantage == "enemy_advantage":
+            self._append_log(
+                f"Emboscada! {enemy.name} surpreendeu você e ataca primeiro!"
+            )
+        else:
+            self._append_log(f"{enemy.name} surge diante da Espada de Selamento!")
+
+        if enemy.is_boss and self.prece_data.boss_intro_message:
+            self._append_log(self.prece_data.boss_intro_message)
+
+        if advantage == "enemy_advantage":
+            self._append_log(*self._resolve_enemy_turn())
+
+    @property
+    def latest_message(self) -> str:
+        return self.combat_log[-1] if self.combat_log else ""
+
+    def get_command_labels(self) -> list[str]:
+        """Returns the bottom-left vertical command list with editable Prece label."""
+        prece_label = self.prece_data.command_label or self.player.narrative_command_label
+        return ["Atacar", prece_label, "Mochila", "Defender", "Fugir"]
 
     def _append_log(self, *messages: str) -> list[str]:
         added = [msg for msg in messages if msg]
         self.combat_log.extend(added)
         return added
 
-    def can_heavy_strike(self) -> bool:
-        return can_use_heavy_strike(self.player)
-
-    def enemy_legs_destroyed(self) -> bool:
-        return any(
-            (part.role == "legs" or part.id == "legs") and part.destroyed
-            for part in self.enemy.parts
-        )
-
-    def get_target_hit_chance(self, part_id: str, heavy: bool = False) -> float:
-        part = self.enemy.get_part(part_id)
-        if part is None:
-            return 0.0
-        chance = part.hit_chance
-        if part.role == "head" and self.enemy_legs_destroyed():
-            chance = min(0.95, chance + HEAD_EXPOSED_HIT_BONUS)
-        if heavy:
-            chance -= 0.10
-        chance -= get_accuracy_penalty(self.player)
-        return max(0.15, min(0.98, chance))
-
-    def get_flee_chance(self) -> float:
-        chance = BASE_FLEE_CHANCE
-        if self.enemy_legs_destroyed():
-            chance += FLEE_ENEMY_LEGS_BONUS
-        if self.player.legs_crippled:
-            chance -= FLEE_PLAYER_LEGS_PENALTY
-        return max(0.10, min(0.95, chance))
-
-    def get_live_parts(self) -> list[BodyPartState]:
-        return [part for part in self.enemy.parts if not part.destroyed]
-
     def _ensure_actionable(self) -> bool:
         if self.status != "ongoing":
             self.last_action_accepted = False
             return False
         self.last_action_accepted = True
+        self.last_smash = False
+        self.last_guts_survived = False
         return True
 
-    def player_strike(self, part_id: str) -> list[str]:
-        """Standard one-handed strike with the Espada de Selamento."""
-        if not self._ensure_actionable():
-            return []
-        return self._execute_player_attack(part_id, base_damage=BASE_STRIKE_DAMAGE, heavy=False)
+    def _freeze_hp_roll_safely(self) -> None:
+        """Immediately halts any pending downward HP roll on victory or escape."""
+        if self.player.displayed_hp > 0.0:
+            safe_hp = max(1, int(math.ceil(self.player.displayed_hp)))
+            if self.player.target_hp < safe_hp:
+                self.player.target_hp = safe_hp
+            self.player.displayed_hp = float(self.player.target_hp)
 
-    def player_heavy_strike(self, part_id: str) -> list[str]:
-        """Two-handed heavy strike with the Espada de Selamento (blocked if arm crippled)."""
-        if not self._ensure_actionable():
-            return []
-        if not self.can_heavy_strike():
-            self.last_action_accepted = False
-            return self._append_log(
-                "Golpe Pesado indisponível: seu braço direito está comprometido!"
-            )
-        return self._execute_player_attack(
-            part_id, base_damage=BASE_HEAVY_STRIKE_DAMAGE, heavy=True
+    def _on_victory(self, extra_logs: list[str]) -> list[str]:
+        self.enemy.alive = False
+        self.enemy.hp = 0
+        self.status = "victory"
+        self._freeze_hp_roll_safely()
+        self.dropped_item_id = roll_enemy_drop(self.enemy, self.rng)
+        if self.dropped_item_id is not None:
+            item = self.items_catalog.get(self.dropped_item_id)
+            item_name = item.name if item is not None else self.dropped_item_id
+            extra_logs.append(f"{self.enemy.name} deixou cair: {item_name}!")
+        return self._append_log(*extra_logs)
+
+    def _boss_barrier_active(self) -> bool:
+        return (
+            self.enemy.is_boss
+            and self.enemy.prece_stages_required > 0
+            and self.enemy.prece_stages_completed < self.enemy.prece_stages_required
         )
 
-    def _execute_player_attack(
-        self, part_id: str, base_damage: int, heavy: bool
-    ) -> list[str]:
-        part = self.enemy.get_part(part_id)
-        if part is None or part.destroyed:
-            self.last_action_accepted = False
-            return self._append_log("Alvo inválido ou parte do corpo já destruída.")
-
-        logs: list[str] = []
-        hit_chance = self.get_target_hit_chance(part_id, heavy=heavy)
-        strike_name = (
-            "Golpe Pesado da Espada de Selamento"
-            if heavy
-            else "Golpe da Espada de Selamento"
-        )
-
-        if self.rng.random() <= hit_chance:
-            damage = max(1, round(base_damage * get_attack_damage_multiplier(self.player)))
-            dealt = part.take_damage(damage)
-            logs.append(f"{strike_name} atingiu {part.name} causando {dealt} de dano!")
-            if part.destroyed:
-                logs.extend(self._handle_part_destroyed(part))
-        else:
-            logs.append(f"{strike_name} errou {part.name}!")
-
+    def _after_player_action(self, logs: list[str]) -> list[str]:
         if self.enemy.is_defeated():
-            self.enemy.alive = False
-            self.status = "victory"
-            self.xp_gained = 0
-            self.pending_telegraph = None
-            logs.append(
-                f"{self.enemy.name} foi abatido. Nenhum XP foi ganho — "
-                "na Caverna do Vazio, lutar apenas consome seus recursos."
-            )
+            logs.append(f"{self.enemy.name} foi derrotado!")
+            return self._on_victory(logs)
+
+        if self._player_free_first_turn:
+            self._player_free_first_turn = False
+            self.turn_number += 1
+            logs.append(f"{self.enemy.name} ainda está surpreso e perde a reação!")
             return self._append_log(*logs)
 
         logs.extend(self._resolve_enemy_turn())
         return self._append_log(*logs)
 
-    def _handle_part_destroyed(self, part: BodyPartState) -> list[str]:
-        logs = [f"{part.name} de {self.enemy.name}: {part.destroyed_label}!"]
-        if part.disables_attack_ids:
-            logs.append("Os ataques ligados a essa parte foram desabilitados!")
-        if part.role == "legs":
-            logs.append("Sem pernas, a cabeça do inimigo ficou exposta e fugir é mais fácil!")
+    def update(self, dt: float) -> list[str]:
+        """Advances the real-time Rolling HP odometer; defeat occurs ONLY at displayed_hp <= 0."""
+        if dt <= 0.0 or self.status != "ongoing":
+            return []
 
-        if self.pending_telegraph is not None:
-            active_ids = {atk.id for atk in self.enemy.active_attacks()}
-            if self.pending_telegraph.id not in active_ids:
+        target = float(self.player.target_hp)
+        if self.player.displayed_hp > target:
+            self.player.displayed_hp = max(
+                target, self.player.displayed_hp - self.rolling_hp_rate * dt
+            )
+        elif self.player.displayed_hp < target:
+            self.player.displayed_hp = min(
+                target, self.player.displayed_hp + self.rolling_heal_rate * dt
+            )
+
+        if self.player.displayed_hp <= 0.0:
+            self.player.displayed_hp = 0.0
+            self.status = "defeat"
+            return self._append_log(
+                "O contador de HP chegou a zero! Você tombou na Caverna do Vazio..."
+            )
+        return []
+
+    def player_attack(self) -> list[str]:
+        """Executes a physical strike with Courage-based SMAAAASH!! crit chance."""
+        if not self._ensure_actionable():
+            return []
+
+        logs: list[str] = []
+        hit_chance = get_combat_hit_chance(self.player)
+        if self.rng.random() >= hit_chance:
+            if self.player.status == ECCENTRIC_STATUS_ID:
                 logs.append(
-                    f"O ataque telegrafado ({self.pending_telegraph.name}) foi interrompido!"
+                    f"A {ECCENTRIC_STATUS_NAME} desviou seu golpe — você errou {self.enemy.name}!"
                 )
-                self.pending_telegraph = None
-        return logs
+            else:
+                logs.append(f"Seu golpe da Espada de Selamento errou {self.enemy.name}!")
+            return self._after_player_action(logs)
 
-    def player_guard(self) -> list[str]:
-        """Raises guard: halves standard damage and completely negates telegraphed coin flips."""
+        base_damage = max(4, self.player.base_attack - self.enemy.defense)
+        courage = self.player.effective_courage(self.items_catalog)
+        crit_chance = get_smash_crit_chance(courage)
+
+        if self.rng.random() < crit_chance:
+            self.last_smash = True
+            damage = max(base_damage + 1, round(base_damage * SMASH_DAMAGE_MULTIPLIER))
+        else:
+            damage = base_damage
+
+        min_hp = 1 if self._boss_barrier_active() else 0
+        dealt = self.enemy.take_damage(damage, min_hp=min_hp)
+
+        if self.last_smash:
+            logs.append(
+                f"SMAAAASH!! Golpe crítico da Espada de Selamento causa {dealt} de dano em {self.enemy.name}!"
+            )
+        else:
+            logs.append(
+                f"Você ataca {self.enemy.name} causando {dealt} de dano."
+            )
+
+        if self._boss_barrier_active() and self.enemy.hp <= 1:
+            barrier_msg = (
+                self.enemy.normal_attack_barrier_message
+                or f"A barreira de {self.enemy.name} permanece intacta! Use {self.prece_data.command_label} para selá-lo."
+            )
+            logs.append(barrier_msg)
+
+        return self._after_player_action(logs)
+
+    def player_prece(self) -> list[str]:
+        """Executes the exclusive narrative command ('Prece'), central to the Final Boss climax."""
         if not self._ensure_actionable():
             return []
-        self.guarding = True
-        logs = ["Você ergue a Espada de Selamento em guarda defensiva (Guardar)."]
-        logs.extend(self._resolve_enemy_turn())
-        self.guarding = False
-        return self._append_log(*logs)
 
-    def player_use_item(self, item_id: str) -> list[str]:
-        """Uses a survival consumable during combat."""
+        logs: list[str] = []
+        if self.enemy.is_boss and self.enemy.prece_stages_required > 0:
+            self.enemy.prece_stages_completed += 1
+            stage = self.enemy.prece_stages_completed
+            self.last_prece_stage = stage
+
+            if stage - 1 < len(self.enemy.prece_messages):
+                stage_msg = self.enemy.prece_messages[stage - 1]
+            else:
+                stage_msg = (
+                    f"Sua {self.prece_data.command_label} ecoa pela Caverna do Vazio "
+                    f"(estágio {stage}/{self.enemy.prece_stages_required})!"
+                )
+            logs.append(stage_msg)
+
+            if stage >= self.enemy.prece_stages_required:
+                if self.prece_data.boss_victory_message:
+                    logs.append(self.prece_data.boss_victory_message)
+                return self._on_victory(logs)
+
+            # Crack barrier visibly without finishing before the final Prece stage
+            stage_damage = max(
+                1, self.enemy.max_hp // max(1, self.enemy.prece_stages_required)
+            )
+            self.enemy.take_damage(stage_damage, min_hp=1)
+            return self._after_player_action(logs)
+
+        # Normal battle: narrative resonance + modest steady recovery
+        heal_amount = max(0, self.prece_data.normal_battle_heal_amount)
+        if heal_amount > 0:
+            apply_player_heal(self.player, heal_amount, snap_displayed=False)
+
+        if self.prece_data.normal_battle_messages:
+            idx = (self.turn_number - 1) % len(self.prece_data.normal_battle_messages)
+            logs.append(self.prece_data.normal_battle_messages[idx])
+        else:
+            logs.append(
+                f"Você eleva uma {self.prece_data.command_label} silenciosa (+{heal_amount} HP)."
+            )
+
+        return self._after_player_action(logs)
+
+    def player_use_item(self, slot_index: int) -> list[str]:
+        """Uses a backpack item during combat (heal, status_cure, or burst_damage)."""
         if not self._ensure_actionable():
             return []
-        item = self.items_catalog.get(item_id)
-        if item is None:
-            self.last_action_accepted = False
-            return self._append_log("Item desconhecido.")
 
-        used, message = use_item(self.player, item, in_combat=True)
-        if not used:
+        ok, message, item = use_backpack_item(
+            self.player, slot_index, self.items_catalog, in_combat=True
+        )
+        if not ok or item is None:
             self.last_action_accepted = False
             return self._append_log(message)
 
         logs = [message]
-        logs.extend(self._resolve_enemy_turn())
-        return self._append_log(*logs)
+        if item.burst_damage > 0:
+            min_hp = 1 if self._boss_barrier_active() else 0
+            dealt = self.enemy.take_damage(item.burst_damage, min_hp=min_hp)
+            logs.append(f"{item.name} explode causando {dealt} de dano em {self.enemy.name}!")
+            if self._boss_barrier_active() and self.enemy.hp <= 1:
+                barrier_msg = (
+                    self.enemy.normal_attack_barrier_message
+                    or f"A barreira de {self.enemy.name} resiste! Use {self.prece_data.command_label}."
+                )
+                logs.append(barrier_msg)
 
-    def player_flee(self) -> list[str]:
-        """Attempts to flee combat; odds depend on enemy and player leg integrity."""
+        return self._after_player_action(logs)
+
+    def player_defend(self) -> list[str]:
+        """Raises defensive guard, halving incoming damage for the turn."""
         if not self._ensure_actionable():
             return []
-        if self.rng.random() < self.get_flee_chance():
-            self.status = "fled"
-            self.pending_telegraph = None
+        self.guarding = True
+        logs = ["Você ergue a Espada de Selamento em defesa (dano reduzido pela metade)."]
+        result = self._after_player_action(logs)
+        self.guarding = False
+        return result
+
+    def player_flee(self) -> list[str]:
+        """Attempts to flee from non-boss encounters."""
+        if not self._ensure_actionable():
+            return []
+        if self.enemy.is_boss:
+            self.last_action_accepted = False
             return self._append_log(
-                "Você escapou do combate pelas sombras da Caverna do Vazio."
+                f"Não há fuga diante de {self.enemy.name}! Enfrente o selamento."
             )
 
-        logs = ["Tentativa de fuga falhou!"]
-        logs.extend(self._resolve_enemy_turn())
-        return self._append_log(*logs)
+        flee_chance = EASY_FLEE_CHANCE if self.enemy.tier == "easy" else BASE_FLEE_CHANCE
+        if self.rng.random() < flee_chance:
+            self._freeze_hp_roll_safely()
+            self.status = "fled"
+            return self._append_log("Você recuou estrategicamente pelo corredor da caverna.")
+
+        logs = ["A tentativa de fuga falhou!"]
+        return self._after_player_action(logs)
+
+    def _choose_enemy_attack(self) -> EnemyAttackData:
+        if self.enemy.attacks:
+            return self.rng.choice(self.enemy.attacks)
+        return EnemyAttackData(
+            id="investida",
+            name="Investida do Vazio",
+            damage=self.enemy.attack_power,
+            message=f"{self.enemy.name} avança contra você!",
+        )
 
     def _resolve_enemy_turn(self) -> list[str]:
         logs: list[str] = []
-        active_attacks = self.enemy.active_attacks()
+        attack = self._choose_enemy_attack()
 
-        if self.pending_telegraph is not None:
-            telegraphed = self.pending_telegraph
-            self.pending_telegraph = None
-            active_ids = {atk.id for atk in active_attacks}
+        raw_damage = max(1, attack.damage - self.player.base_defense)
+        damage = max(1, raw_damage // 2) if self.guarding else raw_damage
 
-            if telegraphed.id in active_ids:
-                if self.guarding:
-                    logs.append(
-                        f"Sua guarda anulou completamente {telegraphed.name}! "
-                        "Nenhum Cara ou Coroa foi necessário."
-                    )
-                    logs.extend(self._finish_turn_attrition())
-                    return logs
+        previous_target = self.player.target_hp
+        new_target = previous_target - damage
 
-                if telegraphed.is_coin_flip:
-                    self.status = "awaiting_coin_flip"
-                    self.pending_coin_flip_attack = telegraphed
-                    self.pending_coin_flip = CoinFlipChallenge(
-                        title=f"Cara ou Coroa: {telegraphed.name}",
-                        description=(
-                            f"{self.enemy.name} dispara {telegraphed.name}! "
-                            "Escolha CARA ou COROA (ou gaste uma Moeda da Sorte)."
-                        ),
-                        source="combat",
-                    )
-                    logs.append(
-                        f"{self.enemy.name} executa {telegraphed.name}! "
-                        "Aposta de Cara ou Coroa iniciada!"
-                    )
-                    return logs
+        # Courage (Guts) willpower 1 HP survival on mortal blow from HP > 1
+        if previous_target > 1 and new_target <= 0:
+            courage = self.player.effective_courage(self.items_catalog)
+            if self.rng.random() < get_guts_survive_chance(courage):
+                new_target = 1
+                self.last_guts_survived = True
 
-                logs.extend(self._apply_standard_enemy_attack(telegraphed))
-                logs.extend(self._finish_turn_attrition())
-                return logs
+        self.player.target_hp = max(0, new_target)
 
-        if not active_attacks:
-            logs.append(f"{self.enemy.name} tenta reagir, mas não tem membros úteis para atacar.")
-            logs.extend(self._finish_turn_attrition())
-            return logs
-
-        coin_flip_attacks = [atk for atk in active_attacks if atk.is_coin_flip]
-        standard_attacks = [atk for atk in active_attacks if not atk.is_coin_flip]
-
-        should_telegraph = bool(coin_flip_attacks) and (
-            not standard_attacks or self.turn_number % 2 == 1
-        )
-        if should_telegraph:
-            chosen = self.rng.choice(coin_flip_attacks)
-            self.pending_telegraph = chosen
-            warning = (
-                chosen.telegraph_text
-                or f"{self.enemy.name} prepara {chosen.name}! (Use GUARDAR no próximo turno)"
-            )
-            logs.append(f"AVISO: {warning}")
+        guard_note = " (reduzido pela defesa)" if self.guarding else ""
+        if attack.message:
+            logs.append(f"{attack.message} (-{damage} HP{guard_note})")
         else:
-            chosen = self.rng.choice(standard_attacks)
-            logs.extend(self._apply_standard_enemy_attack(chosen))
+            logs.append(f"{self.enemy.name} usa {attack.name} (-{damage} HP{guard_note}).")
 
-        logs.extend(self._finish_turn_attrition())
-        return logs
-
-    def _apply_standard_enemy_attack(self, attack: EnemyAttackData) -> list[str]:
-        logs: list[str] = []
-        damage = max(1, attack.damage // 2) if self.guarding else attack.damage
-        self.player.hp = max(0.0, self.player.hp - damage)
-        guard_note = " (reduzido pela Guarda)" if self.guarding else ""
-        logs.append(
-            f"{self.enemy.name} usou {attack.name} causando {damage} de dano{guard_note}."
-        )
-
-        if not self.guarding:
-            if attack.inflicts_bleeding:
-                msg = inflict_bleeding(self.player)
-                if msg:
-                    logs.append(msg)
-            if attack.inflicts_infection:
-                logs.append(inflict_infection(self.player))
-            if attack.cripples_limb:
-                msg = cripple_limb(self.player, attack.cripples_limb)
-                if msg:
-                    logs.append(msg)
-        return logs
-
-    def resolve_pending_coin_flip(
-        self,
-        choice: str,
-        use_lucky_coin: bool = False,
-    ) -> CoinFlipResult:
-        """Resolves an active combat Coin Flip challenge and finishes the turn."""
-        if (
-            self.status != "awaiting_coin_flip"
-            or self.pending_coin_flip is None
-            or self.pending_coin_flip_attack is None
-        ):
-            raise RuntimeError("Não há desafio de Cara ou Coroa pendente neste combate.")
-
-        attack = self.pending_coin_flip_attack
-        result = self.pending_coin_flip.resolve(
-            choice=choice,
-            player=self.player,
-            use_lucky_coin=use_lucky_coin,
-            rng=self.rng,
-        )
-        logs = [result.message]
-
-        if result.won:
+        if self.last_guts_survived:
             logs.append(
-                f"Você escapou por pouco de {attack.name} com a Espada de Selamento!"
+                "CORAGEM! Você resistiu ao golpe mortal na força de vontade e ficou com 1 HP!"
             )
-        else:
-            if attack.coin_flip_lethal:
-                self.player.hp = 0.0
-                logs.append(f"{attack.name} consumiu sua vida instantaneamente!")
-            else:
-                damage = attack.coin_flip_damage or attack.damage
-                self.player.hp = max(0.0, self.player.hp - damage)
-                logs.append(f"{attack.name} atingiu em cheio causando {damage} de dano!")
-            if attack.cripples_limb:
-                msg = cripple_limb(self.player, attack.cripples_limb)
-                if msg:
-                    logs.append(msg)
-            if attack.inflicts_bleeding:
-                msg = inflict_bleeding(self.player)
-                if msg:
-                    logs.append(msg)
-            if attack.inflicts_infection:
-                logs.append(inflict_infection(self.player))
 
-        self.pending_coin_flip = None
-        self.pending_coin_flip_attack = None
-        self.guarding = False
+        # Safe eccentric status affliction (never locks out player turns)
+        if (
+            attack.inflicts_status is not None
+            and attack.status_chance > 0.0
+            and self.rng.random() < attack.status_chance
+        ):
+            status_msg = inflict_eccentric_status(self.player, attack.inflicts_status)
+            self._eccentric_turns_remaining = ECCENTRIC_COMBAT_DURATION_TURNS
+            if status_msg:
+                logs.append(status_msg)
+        elif self.player.status == ECCENTRIC_STATUS_ID:
+            self._eccentric_turns_remaining -= 1
+            if self._eccentric_turns_remaining <= 0:
+                cure_eccentric_status(self.player)
+                logs.append(f"A {ECCENTRIC_STATUS_NAME} se dissipa naturalmente.")
 
-        if not is_player_dead(self.player):
-            self.status = "ongoing"
-            logs.extend(self._finish_turn_attrition())
-        else:
-            self.status = "defeat"
-            logs.append("Você tombou na Caverna do Vazio...")
-
-        self._append_log(*logs)
-        return result
-
-    def _finish_turn_attrition(self) -> list[str]:
-        logs = apply_combat_turn_attrition(
-            self.player, ambient_darkness=self.ambient_darkness
-        )
-        if is_player_dead(self.player):
-            self.status = "defeat"
-            logs.append("Você tombou na Caverna do Vazio...")
-        else:
-            self.turn_number += 1
+        self.turn_number += 1
         return logs

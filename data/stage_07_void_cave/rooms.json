@@ -1,12 +1,19 @@
 {
-  "start_room_id": "entry_rift",
+  "start_room_id": "sala_1_entrada",
+  "config": {
+    "backpack_capacity": 6,
+    "player_max_hp": 120,
+    "player_base_courage": 12,
+    "rolling_hp_rate": 12.0,
+    "starting_items": ["pocao_brasa", "tonico_lucidez"]
+  },
   "rooms": {
-    "entry_rift": {
-      "name": "Fenda de Entrada",
-      "description": "A entrada da Caverna do Vazio. O ar gela os ossos e os suprimentos deixados por antigos portadores são escassos.",
+    "sala_1_entrada": {
+      "name": "Sala 1 — Entrada do Vazio",
+      "description": "O limiar da Caverna do Vazio. Suprimentos básicos repousam perto da estela inicial.",
       "width": 640,
       "height": 360,
-      "ambient_darkness": 0.65,
+      "ambient_tint": [20, 18, 34],
       "player_spawn": [96, 180],
       "walls": [
         [0, 44, 640, 20],
@@ -14,79 +21,50 @@
         [0, 44, 24, 272],
         [616, 44, 24, 96],
         [616, 220, 24, 96],
-        [280, 120, 48, 48]
+        [300, 128, 48, 48]
       ],
       "exits": [
         {
-          "target_room_id": "stalker_corridor",
+          "target_room_id": "sala_2_galeria_ecos",
           "rect": [612, 140, 28, 80],
-          "spawn_x": 52,
+          "spawn_x": 54,
           "spawn_y": 180,
-          "label": "Corredor do Perseguidor"
+          "label": "Galeria dos Ecos"
         }
       ],
       "enemy_spawns": [],
       "pickups": [
         {
-          "id": "entry_torch",
-          "item_id": "torch",
-          "quantity": 2,
-          "x": 165,
-          "y": 110
-        },
-        {
-          "id": "entry_ration",
-          "item_id": "ration",
-          "quantity": 2,
-          "x": 185,
-          "y": 245
-        },
-        {
-          "id": "entry_bandage",
-          "item_id": "bandage",
-          "quantity": 1,
-          "x": 255,
-          "y": 245
-        },
-        {
-          "id": "entry_lucky_coin",
-          "item_id": "lucky_coin",
-          "quantity": 1,
-          "x": 385,
+          "id": "p_sala1_pocao",
+          "item_id": "pocao_brasa",
+          "x": 200,
           "y": 115
         },
         {
-          "id": "entry_bear_trap",
-          "item_id": "bear_trap",
-          "quantity": 1,
-          "x": 470,
+          "id": "p_sala1_cristal",
+          "item_id": "cristal_faisca",
+          "x": 450,
+          "y": 240
+        }
+      ],
+      "inscriptions": [
+        {
+          "id": "ins_entrada",
+          "title": "Estela do Portador Solitário",
+          "dialogue_id": "inscricao_entrada",
+          "x": 220,
           "y": 235
         }
       ],
-      "risk_interactables": [
-        {
-          "id": "risk_chest",
-          "name": "Relicário do Vazio",
-          "description": "Um baú selado por runas instáveis. Arriscar um Cara ou Coroa por suprimentos raros?",
-          "x": 485,
-          "y": 115,
-          "reward_items": {
-            "purifying_herb": 1,
-            "lucky_coin": 1
-          },
-          "fail_hp_damage": 22,
-          "fail_inflicts_bleeding": true,
-          "fail_inflicts_infection": false
-        }
-      ],
+      "hazards": [],
       "seal_altar": null
     },
-    "stalker_corridor": {
-      "name": "Corredor do Perseguidor",
-      "description": "Um corredor estreito onde o Perseguidor do Vazio arrasta seu cutelo. Uma armadilha bem posicionada pode mudar tudo.",
+    "sala_2_galeria_ecos": {
+      "name": "Sala 2 — Galeria dos Ecos",
+      "description": "Ecos menores patrulham o salão. Aproxime-se pelas costas ou vença os mais fracos em um piscar de olhos.",
       "width": 640,
       "height": 360,
-      "ambient_darkness": 0.80,
+      "ambient_tint": [22, 20, 40],
       "player_spawn": null,
       "walls": [
         [0, 44, 640, 20],
@@ -95,63 +73,73 @@
         [0, 220, 24, 96],
         [616, 44, 24, 96],
         [616, 220, 24, 96],
-        [190, 64, 180, 70],
-        [190, 226, 180, 70]
+        [240, 96, 36, 72],
+        [380, 192, 36, 72]
       ],
       "exits": [
         {
-          "target_room_id": "entry_rift",
+          "target_room_id": "sala_1_entrada",
           "rect": [0, 140, 28, 80],
           "spawn_x": 584,
           "spawn_y": 180,
-          "label": "Fenda de Entrada"
+          "label": "Entrada do Vazio"
         },
         {
-          "target_room_id": "shadow_chamber",
+          "target_room_id": "sala_3_abismo_invertido",
           "rect": [612, 140, 28, 80],
-          "spawn_x": 52,
+          "spawn_x": 54,
           "spawn_y": 180,
-          "label": "Câmara das Sombras"
+          "label": "Abismo Invertido"
         }
       ],
       "enemy_spawns": [
         {
-          "instance_id": "corridor_pursuer",
-          "enemy_id": "void_pursuer",
-          "x": 455,
-          "y": 180,
+          "instance_id": "sala2_eco_1",
+          "enemy_id": "eco_errante",
+          "x": 310,
+          "y": 135,
+          "facing": [1.0, 0.0],
           "patrol_points": [
-            [455, 180],
-            [270, 180],
-            [455, 180]
+            [310, 135],
+            [470, 135]
+          ]
+        },
+        {
+          "instance_id": "sala2_larva_1",
+          "enemy_id": "larva_sombria",
+          "x": 465,
+          "y": 240,
+          "facing": [-1.0, 0.0],
+          "patrol_points": [
+            [465, 240],
+            [295, 240]
           ]
         }
       ],
       "pickups": [
         {
-          "id": "corridor_bandage",
-          "item_id": "bandage",
-          "quantity": 1,
-          "x": 115,
+          "id": "p_sala2_elixir",
+          "item_id": "elixir_selamento",
+          "x": 140,
           "y": 100
         },
         {
-          "id": "corridor_torch",
-          "item_id": "torch",
-          "quantity": 1,
-          "x": 525,
-          "y": 255
+          "id": "p_sala2_tonico",
+          "item_id": "tonico_lucidez",
+          "x": 530,
+          "y": 100
         }
       ],
-      "risk_interactables": [],
+      "inscriptions": [],
+      "hazards": [],
       "seal_altar": null
     },
-    "shadow_chamber": {
-      "name": "Câmara das Sombras",
-      "description": "Uma fera fareja o salão enquanto um Adepto do Vazio guarda a passagem para o 7º Selo. Astúcia poupa sangue.",
+    "sala_3_abismo_invertido": {
+      "name": "Sala 3 — Abismo Invertido",
+      "description": "Névoas estranhas invertem os passos. Relíquias de Coragem aguardam quem ousar abrir espaço na mochila.",
       "width": 640,
       "height": 360,
-      "ambient_darkness": 0.85,
+      "ambient_tint": [28, 16, 44],
       "player_spawn": null,
       "walls": [
         [0, 44, 640, 20],
@@ -160,65 +148,154 @@
         [0, 220, 24, 96],
         [616, 44, 24, 96],
         [616, 220, 24, 96],
-        [240, 130, 40, 100],
-        [430, 64, 36, 76],
-        [430, 220, 36, 76]
+        [210, 145, 56, 70],
+        [415, 64, 36, 76],
+        [415, 220, 36, 76]
       ],
       "exits": [
         {
-          "target_room_id": "stalker_corridor",
+          "target_room_id": "sala_2_galeria_ecos",
           "rect": [0, 140, 28, 80],
           "spawn_x": 584,
           "spawn_y": 180,
-          "label": "Corredor do Perseguidor"
+          "label": "Galeria dos Ecos"
         },
         {
-          "target_room_id": "seal_sanctum",
+          "target_room_id": "sala_4_antecamara_selo",
           "rect": [612, 140, 28, 80],
-          "spawn_x": 64,
+          "spawn_x": 54,
           "spawn_y": 180,
-          "label": "Altar do 7º Selo"
+          "label": "Antecâmara do Selo"
         }
       ],
       "enemy_spawns": [
         {
-          "instance_id": "chamber_hound",
-          "enemy_id": "void_hound",
+          "instance_id": "sala3_espectro_1",
+          "enemy_id": "espectro_espelho",
           "x": 340,
-          "y": 195,
+          "y": 120,
+          "facing": [0.0, 1.0],
           "patrol_points": [
             [340, 110],
             [340, 250]
           ]
         },
         {
-          "instance_id": "chamber_adept",
-          "enemy_id": "void_adept",
-          "x": 520,
+          "instance_id": "sala3_sentinela_1",
+          "enemy_id": "sentinela_fenda",
+          "x": 510,
           "y": 180,
+          "facing": [-1.0, 0.0],
           "patrol_points": [
-            [520, 180]
+            [510, 130],
+            [510, 230]
           ]
         }
       ],
       "pickups": [
         {
-          "id": "chamber_herb",
-          "item_id": "purifying_herb",
-          "quantity": 1,
-          "x": 120,
+          "id": "p_sala3_amuleto",
+          "item_id": "amuleto_coragem",
+          "x": 140,
+          "y": 250
+        },
+        {
+          "id": "p_sala3_bomba",
+          "item_id": "bomba_astral",
+          "x": 335,
+          "y": 265
+        }
+      ],
+      "inscriptions": [],
+      "hazards": [
+        {
+          "id": "hz_nevoa_vertigem",
+          "name": "Névoa de Vertigem",
+          "rect": [120, 145, 72, 70],
+          "status_id": "vertigem_vazio",
+          "message": "A névoa do Abismo envolve você — Vertigem do Vazio ativa!"
+        }
+      ],
+      "seal_altar": null
+    },
+    "sala_4_antecamara_selo": {
+      "name": "Sala 4 — Antecâmara do Selo",
+      "description": "Um Colosso guarda a porta da câmara final. Uma inscrição antiga brilha na parede próxima.",
+      "width": 640,
+      "height": 360,
+      "ambient_tint": [32, 16, 38],
+      "player_spawn": null,
+      "walls": [
+        [0, 44, 640, 20],
+        [0, 296, 640, 20],
+        [0, 44, 24, 96],
+        [0, 220, 24, 96],
+        [616, 44, 24, 96],
+        [616, 220, 24, 96],
+        [270, 64, 40, 72],
+        [270, 224, 40, 72]
+      ],
+      "exits": [
+        {
+          "target_room_id": "sala_3_abismo_invertido",
+          "rect": [0, 140, 28, 80],
+          "spawn_x": 584,
+          "spawn_y": 180,
+          "label": "Abismo Invertido"
+        },
+        {
+          "target_room_id": "sala_5_camara_chefe",
+          "rect": [612, 140, 28, 80],
+          "spawn_x": 64,
+          "spawn_y": 180,
+          "label": "Câmara do Soberano"
+        }
+      ],
+      "enemy_spawns": [
+        {
+          "instance_id": "sala4_colosso_1",
+          "enemy_id": "colosso_vazio",
+          "x": 455,
+          "y": 180,
+          "facing": [-1.0, 0.0],
+          "patrol_points": [
+            [455, 130],
+            [455, 230]
+          ]
+        }
+      ],
+      "pickups": [
+        {
+          "id": "p_sala4_elixir",
+          "item_id": "elixir_selamento",
+          "x": 150,
+          "y": 100
+        },
+        {
+          "id": "p_sala4_insignia",
+          "item_id": "insignia_destemor",
+          "x": 150,
           "y": 255
         }
       ],
-      "risk_interactables": [],
+      "inscriptions": [
+        {
+          "id": "ins_prece_chefe",
+          "title": "Inscrição da Antecâmara do Selo",
+          "dialogue_id": "inscricao_prece_chefe",
+          "x": 215,
+          "y": 180
+        }
+      ],
+      "hazards": [],
       "seal_altar": null
     },
-    "seal_sanctum": {
-      "name": "Altar do 7º Selo",
-      "description": "No coração silencioso da Caverna do Vazio, o 7º Selo Cósmico aguarda o toque da Espada de Selamento.",
+    "sala_5_camara_chefe": {
+      "name": "Sala 5 — Câmara do Soberano do Vazio",
+      "description": "O coração da Caverna do Vazio. Derrote o Soberano do Vazio para reivindicar o 7º Selo Cósmico.",
       "width": 640,
       "height": 360,
-      "ambient_darkness": 0.50,
+      "ambient_tint": [24, 12, 36],
       "player_spawn": null,
       "walls": [
         [0, 44, 640, 20],
@@ -229,21 +306,33 @@
       ],
       "exits": [
         {
-          "target_room_id": "shadow_chamber",
+          "target_room_id": "sala_4_antecamara_selo",
           "rect": [0, 140, 28, 80],
           "spawn_x": 584,
           "spawn_y": 180,
-          "label": "Câmara das Sombras"
+          "label": "Antecâmara do Selo"
         }
       ],
-      "enemy_spawns": [],
+      "enemy_spawns": [
+        {
+          "instance_id": "sala5_chefe_soberano",
+          "enemy_id": "soberano_vazio",
+          "x": 350,
+          "y": 180,
+          "facing": [-1.0, 0.0],
+          "patrol_points": [
+            [350, 180]
+          ]
+        }
+      ],
       "pickups": [],
-      "risk_interactables": [],
+      "inscriptions": [],
+      "hazards": [],
       "seal_altar": {
-        "id": "seal_altar",
+        "id": "altar_setimo_selo",
         "name": "Altar do 7º Selo Cósmico",
         "description": "Reivindicar o 7º Selo Cósmico com a Espada de Selamento e concluir a Caverna do Vazio.",
-        "x": 450,
+        "x": 525,
         "y": 180
       }
     }

@@ -1,346 +1,281 @@
-"""Headless unit tests for Stage 07 exploration, traps, bait, dialogue, and pacifist path."""
+"""Headless unit tests for Stage 07 5-room exploration, contact advantage, auto-win, backpack & inscriptions."""
+import random
 import unittest
 
-from src.entities.stage_07_void_cave.stage_07_models import PlayerSurvivalState
+from src.entities.stage_07_void_cave.stage_07_models import ECCENTRIC_STATUS_ID
 from src.systems.stage_07_void_cave.stage_07_content_loader import load_stage_07_catalog
-from src.systems.stage_07_void_cave.stage_07_dialogue import DialogueEngine
-from src.systems.stage_07_void_cave.stage_07_exploration import Stage07Exploration
+from src.systems.stage_07_void_cave.stage_07_dialogue import InscriptionReader
+from src.systems.stage_07_void_cave.stage_07_exploration import (
+    Stage07Exploration,
+    determine_contact_advantage,
+)
+
+
+class _FixedSequenceRng(random.Random):
+    """Deterministic RNG stub returning caller-specified floats and choices."""
+
+    def __init__(
+        self,
+        floats: list[float] | None = None,
+        choice_index: int = 0,
+    ) -> None:
+        super().__init__(0)
+        self._floats = list(floats if floats is not None else [0.5])
+        self._choice_index = choice_index
+
+    def random(self) -> float:
+        if len(self._floats) > 1:
+            return self._floats.pop(0)
+        return self._floats[0]
+
+    def choice(self, seq):
+        return seq[self._choice_index % len(seq)]
 
 
 class TestStage07ExplorationAndInteractions(unittest.TestCase):
-    """Covers Task 003-03 acceptance criteria in a headless environment."""
+    """Verifies AC-10a, AC-11–AC-16, AC-18, AC-19, AC-24 for overworld simulation."""
 
     def setUp(self) -> None:
         self.catalog = load_stage_07_catalog()
-        self.player = PlayerSurvivalState()
-        self.exploration = Stage07Exploration(self.catalog)
-
-    def test_catalog_is_not_mutated_by_exploration_pickups_and_risk(self) -> None:
-        torch_pickup = next(
-            p for p in self.exploration.current_pickups if p.id == "entry_torch"
+        self.player = self.catalog.create_player_state()
+        self.exploration = Stage07Exploration(
+            self.catalog, rng=_FixedSequenceRng(floats=[0.5])
         )
-        self.exploration.player_x = torch_pickup.x
-        self.exploration.player_y = torch_pickup.y
+
+    def test_catalog_is_not_mutated_across_exploration_runs(self) -> None:
+        pickup = self.exploration.current_pickups[0]
+        self.exploration.player_x = pickup.x
+        self.exploration.player_y = pickup.y
         self.exploration.interact(self.player)
 
-        risk = self.exploration.current_risk_interactables[0]
-        self.exploration.resolve_risk_interactable(risk, won=True, player=self.player)
-
-        catalog_room = self.catalog.rooms["entry_rift"]
+        self.assertTrue(pickup.collected)
+        catalog_room = self.catalog.rooms["sala_1_entrada"]
         self.assertTrue(all(not p.collected for p in catalog_room.pickups))
-        self.assertTrue(all(not r.resolved for r in catalog_room.risk_interactables))
 
         fresh = Stage07Exploration(self.catalog)
         self.assertTrue(all(not p.collected for p in fresh.current_pickups))
-        self.assertTrue(all(not r.resolved for r in fresh.current_risk_interactables))
 
-    def test_player_movement_wall_collision_and_legs_crippled_penalty(self) -> None:
-        # Move directly left into the entry_rift west wall (x=0..24)
-        self.exploration.player_x = 40.0
-        self.exploration.player_y = 180.0
-        for _ in range(20):
-            self.exploration.update(0.1, -1.0, 0.0, self.player)
-        self.assertGreaterEqual(self.exploration.player_x, 24.0 + self.exploration.PLAYER_RADIUS)
+    def test_navigation_across_all_five_connected_rooms(self) -> None:
+        self.assertEqual(self.exploration.current_room_id, "sala_1_entrada")
 
-        # Compare movement distance with healthy legs vs crippled legs
-        self.exploration.player_x = 80.0
-        self.exploration.player_y = 180.0
-        self.player.legs_crippled = False
-        self.exploration.update(0.5, 1.0, 0.0, self.player)
-        healthy_dx = self.exploration.player_x - 80.0
+        expected_rooms = [
+            "sala_2_galeria_ecos",
+            "sala_3_abismo_invertido",
+            "sala_4_antecamara_selo",
+            "sala_5_camara_chefe",
+        ]
+        for next_room in expected_rooms:
+            self.exploration.player_x = 604.0
+            self.exploration.player_y = 180.0
+            events = self.exploration.update(0.2, 1.0, 0.0, self.player)
+            self.assertEqual(self.exploration.current_room_id, next_room)
+            self.assertTrue(any(e.kind == "room_changed" for e in events))
 
-        self.exploration.player_x = 80.0
-        self.exploration.player_y = 180.0
-        self.player.legs_crippled = True
-        self.exploration.update(0.5, 1.0, 0.0, self.player)
-        crippled_dx = self.exploration.player_x - 80.0
-
-        self.assertGreater(healthy_dx, 0.0)
-        self.assertGreater(crippled_dx, 0.0)
-        self.assertLess(crippled_dx, healthy_dx)
-
-    def test_room_navigation_between_all_four_rooms(self) -> None:
-        self.assertEqual(self.exploration.current_room_id, "entry_rift")
-
-        # Move to east exit of entry_rift -> stalker_corridor
-        self.exploration.player_x = 606.0
-        self.exploration.player_y = 180.0
-        events = self.exploration.update(0.2, 1.0, 0.0, self.player)
-        self.assertEqual(self.exploration.current_room_id, "stalker_corridor")
-        self.assertTrue(any(e.kind == "room_changed" for e in events))
-
-        # Move to east exit of stalker_corridor -> shadow_chamber
-        self.exploration.player_x = 606.0
-        self.exploration.player_y = 180.0
-        events = self.exploration.update(0.2, 1.0, 0.0, self.player)
-        self.assertEqual(self.exploration.current_room_id, "shadow_chamber")
-        self.assertTrue(any(e.kind == "room_changed" for e in events))
-
-        # Move to east exit of shadow_chamber -> seal_sanctum
-        self.exploration.player_x = 606.0
-        self.exploration.player_y = 180.0
-        events = self.exploration.update(0.2, 1.0, 0.0, self.player)
-        self.assertEqual(self.exploration.current_room_id, "seal_sanctum")
-        self.assertTrue(any(e.kind == "room_changed" for e in events))
-
-        # Return west -> shadow_chamber
+        # Return west to Sala 4
         self.exploration.player_x = 34.0
         self.exploration.player_y = 180.0
         events = self.exploration.update(0.2, -1.0, 0.0, self.player)
-        self.assertEqual(self.exploration.current_room_id, "shadow_chamber")
+        self.assertEqual(self.exploration.current_room_id, "sala_4_antecamara_selo")
         self.assertTrue(any(e.kind == "room_changed" for e in events))
 
-    def test_pickup_collection_is_finite(self) -> None:
+    def test_contact_direction_determines_player_enemy_and_neutral_advantage(self) -> None:
+        self.exploration.transition_to_room("sala_3_abismo_invertido", 100.0, 180.0)
+        enemy = self.exploration.current_enemies[0]
+        enemy.x = 300.0
+        enemy.y = 180.0
+        enemy.facing_x = 1.0
+        enemy.facing_y = 0.0
+
+        # Player behind enemy -> player_advantage
+        self.assertEqual(
+            determine_contact_advantage(280.0, 180.0, (1.0, 0.0), enemy),
+            "player_advantage",
+        )
+
+        # Enemy behind player -> enemy_advantage
+        enemy.facing_x = -1.0
+        enemy.facing_y = 0.0
+        self.assertEqual(
+            determine_contact_advantage(280.0, 180.0, (-1.0, 0.0), enemy),
+            "enemy_advantage",
+        )
+
+        # Face to face -> neutral
+        self.assertEqual(
+            determine_contact_advantage(280.0, 180.0, (1.0, 0.0), enemy),
+            "neutral",
+        )
+
+    def test_easy_enemy_probabilistic_auto_win_and_drop_vs_normal_combat(self) -> None:
+        # Case 1: roll < auto_win_chance (0.80) AND roll < drop_chance (0.20) -> instant auto_win + drop
+        exp_win = Stage07Exploration(
+            self.catalog, rng=_FixedSequenceRng(floats=[0.10, 0.05], choice_index=0)
+        )
+        exp_win.transition_to_room("sala_2_galeria_ecos", 100.0, 180.0)
+        easy_enemy = exp_win.current_enemies[0]
+        self.assertEqual(easy_enemy.tier, "easy")
+
+        exp_win.player_x = easy_enemy.x - 16.0
+        exp_win.player_y = easy_enemy.y
+        bag_before = len(self.player.backpack)
+
+        events = exp_win.update(0.05, 1.0, 0.0, self.player)
+        self.assertTrue(any(e.kind == "auto_win" for e in events))
+        self.assertFalse(any(e.kind == "combat_triggered" for e in events))
+        self.assertFalse(easy_enemy.alive)
+        self.assertTrue(any(e.kind == "item_dropped" for e in events))
+        self.assertEqual(len(self.player.backpack), bag_before + 1)
+
+        # Case 2: roll >= auto_win_chance (0.80) -> opens regular combat!
+        exp_fight = Stage07Exploration(
+            self.catalog, rng=_FixedSequenceRng(floats=[0.95])
+        )
+        exp_fight.transition_to_room("sala_2_galeria_ecos", 100.0, 180.0)
+        easy_enemy2 = exp_fight.current_enemies[0]
+        exp_fight.player_x = easy_enemy2.x - 16.0
+        exp_fight.player_y = easy_enemy2.y
+
+        events_fight = exp_fight.update(0.05, 1.0, 0.0, self.player)
+        self.assertTrue(any(e.kind == "combat_triggered" for e in events_fight))
+        self.assertFalse(any(e.kind == "auto_win" for e in events_fight))
+        self.assertTrue(easy_enemy2.alive)
+
+    def test_medium_hard_and_boss_enemies_never_auto_win(self) -> None:
+        exp = Stage07Exploration(self.catalog, rng=_FixedSequenceRng(floats=[0.0]))
+        for room_id in (
+            "sala_3_abismo_invertido",
+            "sala_4_antecamara_selo",
+            "sala_5_camara_chefe",
+        ):
+            with self.subTest(room_id=room_id):
+                exp.transition_to_room(room_id, 80.0, 180.0)
+                enemy = exp.current_enemies[0]
+                exp.player_x = enemy.x - 16.0
+                exp.player_y = enemy.y
+                events = exp.update(0.05, 1.0, 0.0, self.player)
+                self.assertTrue(any(e.kind == "combat_triggered" for e in events))
+                self.assertFalse(any(e.kind == "auto_win" for e in events))
+
+    def test_six_slot_backpack_full_swap_decline_and_discard_flow(self) -> None:
+        # Fill all 6 slots
+        self.player.backpack = ["pocao_brasa"] * 6
+        self.assertTrue(self.player.is_backpack_full())
+
         pickup = next(
-            p for p in self.exploration.current_pickups if p.id == "entry_ration"
+            p for p in self.exploration.current_pickups if p.item_id == "cristal_faisca"
         )
         self.exploration.player_x = pickup.x
         self.exploration.player_y = pickup.y
 
-        first_events = self.exploration.interact(self.player)
-        self.assertTrue(any(e.kind == "pickup_collected" for e in first_events))
-        self.assertEqual(self.player.inventory.get("ration"), 2)
+        # Attempt pickup with full bag -> emits backpack_full without silent loss
+        events = self.exploration.interact(self.player)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].kind, "backpack_full")
+        self.assertFalse(pickup.collected)
+        self.assertIsNotNone(self.exploration.pending_item_offer)
+
+        # Decline keeps pickup on floor and backpack untouched
+        decline_ev = self.exploration.decline_pending_item()
+        self.assertEqual(decline_ev.kind, "info")
+        self.assertFalse(pickup.collected)
+        self.assertIsNone(self.exploration.pending_item_offer)
+        self.assertEqual(self.player.backpack, ["pocao_brasa"] * 6)
+
+        # Interact again and swap slot 2
+        self.exploration.interact(self.player)
+        swap_ev = self.exploration.resolve_pending_item_swap(self.player, 2)
+        self.assertEqual(swap_ev.kind, "pickup_collected")
         self.assertTrue(pickup.collected)
+        self.assertEqual(self.player.backpack[2], "cristal_faisca")
+        self.assertEqual(len(self.player.backpack), 6)
 
-        second_events = self.exploration.interact(self.player)
-        self.assertFalse(any(e.kind == "pickup_collected" for e in second_events))
-        self.assertEqual(self.player.inventory.get("ration"), 2)
+        # Discard slot 0 frees a slot
+        discard_ev = self.exploration.discard_backpack_item(self.player, 0)
+        self.assertEqual(discard_ev.kind, "info")
+        self.assertEqual(len(self.player.backpack), 5)
 
-    def test_bear_trap_severs_pursuer_legs_pre_combat_and_reduces_speed(self) -> None:
-        self.player.add_item("bear_trap", 1)
-        self.exploration.transition_to_room("stalker_corridor", 140.0, 180.0)
+    def test_eccentric_status_hazard_inverts_overworld_movement_and_dissipates(self) -> None:
+        self.exploration.transition_to_room("sala_3_abismo_invertido", 150.0, 180.0)
+        # Step inside Névoa de Vertigem (rect [120, 145, 72, 70])
+        events = self.exploration.update(0.1, 0.0, 0.0, self.player)
+        self.assertEqual(self.player.status, ECCENTRIC_STATUS_ID)
+        self.assertTrue(any(e.kind == "status_inflicted" for e in events))
 
-        pursuer = self.exploration.current_enemies[0]
-        self.assertEqual(pursuer.enemy_id, "void_pursuer")
-        original_speed = pursuer.speed
-        torso_before = pursuer.get_part("torso").hp
+        # Move to open space in Sala 1 while afflicted
+        self.exploration.transition_to_room("sala_1_entrada", 200.0, 180.0)
+        start_x = self.exploration.player_x
+        # Pressing RIGHT (+1, 0) moves LEFT under Vertigem do Vazio
+        self.exploration.update(0.2, 1.0, 0.0, self.player)
+        self.assertLess(self.exploration.player_x, start_x)
 
-        # Place trap directly in the corridor path between player and pursuer
-        trap_event = self.exploration.place_bear_trap(self.player, x=350.0, y=180.0)
-        self.assertEqual(trap_event.kind, "trap_placed")
-        self.assertFalse(self.player.has_item("bear_trap"))
-        self.assertEqual(len(self.exploration.current_traps), 1)
-        self.assertTrue(self.exploration.current_traps[0].armed)
-
-        # Advance simulation until pursuer patrols/pursues into the trap
-        triggered = False
-        for _ in range(80):
-            events = self.exploration.update(0.1, 0.0, 0.0, self.player)
-            if any(e.kind == "trap_triggered" for e in events):
-                triggered = True
-                break
-
-        self.assertTrue(triggered)
-        self.assertFalse(self.exploration.current_traps[0].armed)
-        self.assertTrue(pursuer.legs_severed_pre_combat)
-        self.assertTrue(pursuer.get_part("legs").destroyed)
-        self.assertEqual(pursuer.get_part("legs").hp, 0)
-        self.assertLess(pursuer.get_part("torso").hp, torso_before)
-        self.assertLess(pursuer.speed, original_speed * 0.5)
-
-    def test_bait_distracts_void_hound_allowing_safe_passage(self) -> None:
-        self.player.add_item("ration", 1)
-        self.exploration.transition_to_room("shadow_chamber", 200.0, 110.0)
-
-        hound = next(
-            e for e in self.exploration.current_enemies if e.enemy_id == "void_hound"
-        )
-        bait_event = self.exploration.drop_bait(
-            self.player, item_id="ration", x=310.0, y=255.0
-        )
-        self.assertEqual(bait_event.kind, "bait_dropped")
-        self.assertFalse(self.player.has_item("ration"))
-
-        distracted_event_seen = False
+        # Natural dissipation over time restores normal movement
+        cured_events = []
         for _ in range(30):
-            events = self.exploration.update(0.1, 0.0, 0.0, self.player)
-            if any(e.kind == "enemy_distracted" for e in events):
-                distracted_event_seen = True
+            cured_events.extend(self.exploration.update(0.5, 0.0, 0.0, self.player))
+        self.assertIsNone(self.player.status)
+        self.assertTrue(any(e.kind == "status_cured" for e in cured_events))
 
-        self.assertTrue(distracted_event_seen)
-        self.assertIsNotNone(hound.distracted_pos)
-        self.assertGreater(hound.y, 220.0)
+        x_after_cure = self.exploration.player_x
+        self.exploration.update(0.2, 1.0, 0.0, self.player)
+        self.assertGreater(self.exploration.player_x, x_after_cure)
 
-        # Walk past the upper corridor near the hound without triggering combat
-        self.exploration.player_x = 300.0
-        self.exploration.player_y = 110.0
-        combat_events = []
-        for _ in range(15):
-            events = self.exploration.update(0.1, 1.0, 0.0, self.player)
-            combat_events.extend(e for e in events if e.kind == "combat_triggered")
-        self.assertEqual(combat_events, [])
-
-    def test_dialogue_engine_deception_pacifies_void_adept(self) -> None:
-        self.exploration.transition_to_room("shadow_chamber", 480.0, 180.0)
-        adept = next(
-            e for e in self.exploration.current_enemies if e.enemy_id == "void_adept"
-        )
-        engine = DialogueEngine(self.catalog.dialogues)
-        node = engine.start("void_adept_encounter", enemy=adept)
-        self.assertEqual(node.id, "greeting")
-        self.assertTrue(engine.active)
-
-        step1 = engine.select_choice("deceive_seal", self.player)
-        self.assertEqual(step1.outcome, "continue")
-        self.assertFalse(step1.ended)
-        self.assertEqual(engine.current_node.id, "deception_check")
-
-        step2 = engine.select_choice("recite_pact", self.player)
-        self.assertEqual(step2.outcome, "pacify")
-        self.assertTrue(step2.ended)
-        self.assertFalse(engine.active)
-        self.assertTrue(adept.pacified)
-
-    def test_dialogue_engine_bargain_requires_and_consumes_item(self) -> None:
-        self.exploration.transition_to_room("shadow_chamber", 480.0, 180.0)
-        adept = next(
-            e for e in self.exploration.current_enemies if e.enemy_id == "void_adept"
-        )
-        engine = DialogueEngine(self.catalog.dialogues)
-        engine.start("void_adept_encounter", enemy=adept)
-
-        blocked = engine.select_choice("offer_coin", self.player)
-        self.assertEqual(blocked.outcome, "blocked")
-        self.assertFalse(blocked.ended)
-        self.assertFalse(adept.pacified)
-
-        self.player.add_item("lucky_coin", 1)
-        accepted = engine.select_choice("offer_coin", self.player)
-        self.assertEqual(accepted.outcome, "pacify")
-        self.assertTrue(accepted.ended)
-        self.assertTrue(adept.pacified)
-        self.assertFalse(self.player.has_item("lucky_coin"))
-
-    def test_dialogue_engine_hostile_triggers_combat_and_retreat_closes_peacefully(self) -> None:
-        self.exploration.transition_to_room("shadow_chamber", 480.0, 180.0)
-        adept = next(
-            e for e in self.exploration.current_enemies if e.enemy_id == "void_adept"
-        )
-        engine = DialogueEngine(self.catalog.dialogues)
-
-        engine.start("void_adept_encounter", enemy=adept)
-        retreat = engine.select_choice("retreat", self.player)
-        self.assertEqual(retreat.outcome, "retreat")
-        self.assertTrue(retreat.ended)
-        self.assertFalse(adept.pacified)
-
-        engine.start("void_adept_encounter", enemy=adept)
-        hostile = engine.select_choice("challenge", self.player)
-        self.assertEqual(hostile.outcome, "combat")
-        self.assertTrue(hostile.ended)
-        self.assertFalse(adept.pacified)
-
-    def test_risk_altar_coin_flip_request_win_and_loss(self) -> None:
-        risk = self.exploration.current_risk_interactables[0]
-        self.exploration.player_x = risk.x
-        self.exploration.player_y = risk.y
+    def test_sala_4_cave_inscription_links_prece_to_final_boss(self) -> None:
+        self.exploration.transition_to_room("sala_4_antecamara_selo", 215.0, 180.0)
+        prompt = self.exploration.get_nearby_prompt(self.player)
+        self.assertIsNotNone(prompt)
+        self.assertIn("Inscrição", prompt)
 
         events = self.exploration.interact(self.player)
-        self.assertTrue(any(e.kind == "risk_coin_flip_requested" for e in events))
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].kind, "inscription_read")
+        self.assertEqual(events[0].dialogue_id, "inscricao_prece_chefe")
 
-        win_event = self.exploration.resolve_risk_interactable(
-            risk, won=True, player=self.player
-        )
-        self.assertEqual(win_event.kind, "risk_resolved")
-        self.assertTrue(risk.resolved)
-        self.assertEqual(self.player.inventory.get("purifying_herb"), 1)
-        self.assertEqual(self.player.inventory.get("lucky_coin"), 1)
+        reader = InscriptionReader(self.catalog.narrative.inscriptions)
+        ins = reader.start(events[0].dialogue_id)
+        self.assertTrue(reader.active)
+        full_text = " ".join(ins.lines).lower()
+        self.assertIn("prece", full_text)
+        self.assertIn("soberano", full_text)
 
-        # Fresh run for loss penalty
-        fresh_player = PlayerSurvivalState(hp=100.0, mind=100.0)
-        fresh_exploration = Stage07Exploration(self.catalog)
-        fresh_risk = fresh_exploration.current_risk_interactables[0]
-        loss_event = fresh_exploration.resolve_risk_interactable(
-            fresh_risk, won=False, player=fresh_player
-        )
-        self.assertEqual(loss_event.kind, "risk_resolved")
-        self.assertTrue(fresh_risk.resolved)
-        self.assertEqual(fresh_player.hp, 100.0 - fresh_risk.fail_hp_damage)
-        self.assertTrue(fresh_player.bleeding)
+        # Step through all lines until closed
+        steps = 0
+        while reader.active:
+            reader.advance()
+            steps += 1
+            self.assertLess(steps, 20)
+        self.assertFalse(reader.active)
 
-    def test_full_pacifist_path_reaches_seal_altar_without_combat(self) -> None:
-        dialogue = DialogueEngine(self.catalog.dialogues)
-        combat_events = []
+    def test_seal_altar_requires_boss_defeated_before_claiming(self) -> None:
+        self.exploration.transition_to_room("sala_5_camara_chefe", 525.0, 180.0)
 
-        # 1. entry_rift: collect ration and bear_trap
-        for pickup_id in ("entry_ration", "entry_bear_trap"):
-            pickup = next(
-                p for p in self.exploration.current_pickups if p.id == pickup_id
-            )
-            self.exploration.player_x = pickup.x
-            self.exploration.player_y = pickup.y
-            self.exploration.interact(self.player)
+        # Boss still alive -> cannot claim yet
+        blocked = self.exploration.interact(self.player)
+        self.assertEqual(blocked[0].kind, "info")
+        self.assertFalse(self.exploration.seal_claimed)
 
-        self.assertTrue(self.player.has_item("ration"))
-        self.assertTrue(self.player.has_item("bear_trap"))
+        # Defeat boss -> now altar grants the 7th Cosmic Seal
+        boss = self.exploration.current_enemies[0]
+        self.exploration.mark_enemy_defeated(boss)
 
-        # 2. Enter stalker_corridor, place bear trap, wait for pursuer to trigger it
-        self.exploration.player_x = 606.0
-        self.exploration.player_y = 180.0
-        self.exploration.update(0.2, 1.0, 0.0, self.player)
-        self.assertEqual(self.exploration.current_room_id, "stalker_corridor")
-
-        self.exploration.place_bear_trap(self.player, x=350.0, y=180.0)
-        for _ in range(80):
-            events = self.exploration.update(0.1, 0.0, 0.0, self.player)
-            combat_events.extend(e for e in events if e.kind == "combat_triggered")
-            if any(e.kind == "trap_triggered" for e in events):
-                break
-
-        pursuer = self.exploration.current_enemies[0]
-        self.assertTrue(pursuer.legs_severed_pre_combat)
-
-        # Slip past crippled pursuer along upper lane of corridor (y=152) into shadow_chamber
-        self.exploration.player_x = 180.0
-        self.exploration.player_y = 152.0
-        for _ in range(50):
-            events = self.exploration.update(0.1, 1.0, 0.0, self.player)
-            combat_events.extend(e for e in events if e.kind == "combat_triggered")
-            if self.exploration.current_room_id == "shadow_chamber":
-                break
-        self.assertEqual(self.exploration.current_room_id, "shadow_chamber")
-
-        # 3. shadow_chamber: drop ration bait to lure void_hound south
-        self.exploration.player_x = 200.0
-        self.exploration.player_y = 110.0
-        self.exploration.drop_bait(self.player, item_id="ration", x=310.0, y=260.0)
-        for _ in range(30):
-            events = self.exploration.update(0.1, 0.0, 0.0, self.player)
-            combat_events.extend(e for e in events if e.kind == "combat_triggered")
-
-        # Approach void_adept and pacify via dialogue deception
-        self.exploration.player_x = 470.0
-        self.exploration.player_y = 180.0
-        interact_events = self.exploration.interact(self.player)
-        dialogue_req = next(
-            (e for e in interact_events if e.kind == "dialogue_requested"), None
-        )
-        self.assertIsNotNone(dialogue_req)
-
-        dialogue.start(dialogue_req.dialogue_id, enemy=dialogue_req.enemy)
-        dialogue.select_choice("deceive_seal", self.player)
-        result = dialogue.select_choice("recite_pact", self.player)
-        self.assertEqual(result.outcome, "pacify")
-        self.assertTrue(dialogue_req.enemy.pacified)
-
-        # Walk past pacified adept to seal_sanctum
-        for _ in range(30):
-            events = self.exploration.update(0.1, 1.0, 0.0, self.player)
-            combat_events.extend(e for e in events if e.kind == "combat_triggered")
-            if self.exploration.current_room_id == "seal_sanctum":
-                break
-        self.assertEqual(self.exploration.current_room_id, "seal_sanctum")
-
-        # 4. seal_sanctum: interact with seal_altar to claim 7th Cosmic Seal
-        altar = self.exploration.current_room.seal_altar
-        self.assertIsNotNone(altar)
-        self.exploration.player_x = altar.x
-        self.exploration.player_y = altar.y
-        claim_events = self.exploration.interact(self.player)
-
-        self.assertTrue(any(e.kind == "seal_claimed" for e in claim_events))
+        claimed = self.exploration.interact(self.player)
+        self.assertEqual(claimed[0].kind, "seal_claimed")
         self.assertTrue(self.exploration.seal_claimed)
-        self.assertEqual(combat_events, [])
+
+    def test_visible_enemies_patrol_and_chase_within_aggro_radius(self) -> None:
+        self.exploration.transition_to_room("sala_2_galeria_ecos", 60.0, 260.0)
+        enemy = self.exploration.current_enemies[0]
+        # Far from player -> enemy patrols toward its next patrol point
+        start_pos = (enemy.x, enemy.y)
+        self.exploration.update(0.5, 0.0, 0.0, self.player)
+        self.assertNotEqual((enemy.x, enemy.y), start_pos)
+
+        # Move player within aggro_radius -> enemy chases player
+        self.exploration.player_x = enemy.x - 60.0
+        self.exploration.player_y = enemy.y
+        dist_before = abs(enemy.x - self.exploration.player_x)
+        self.exploration.update(0.3, 0.0, 0.0, self.player)
+        dist_after = abs(enemy.x - self.exploration.player_x)
+        self.assertLess(dist_after, dist_before)
 
 
 if __name__ == "__main__":

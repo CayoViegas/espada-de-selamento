@@ -1,4 +1,4 @@
-"""Tests for Stage 07 (Caverna do Vazio) data-driven catalog, models, and media hooks."""
+"""Tests for Stage 07 (Caverna do Vazio) EarthBound Solo data, models, loader, and media."""
 import json
 import shutil
 import tempfile
@@ -14,101 +14,35 @@ class TestStage07ContentAndModels(unittest.TestCase):
     def setUp(self):
         init_headless_pygame()
 
-    def test_default_catalog_loads_all_five_json_files(self):
+    def test_default_catalog_loads_five_connected_rooms_and_all_json_files(self):
         from src.systems.stage_07_void_cave.stage_07_content_loader import (
             load_stage_07_catalog,
         )
 
         catalog = load_stage_07_catalog()
 
-        self.assertEqual(catalog.start_room_id, "entry_rift")
+        self.assertEqual(catalog.start_room_id, "sala_1_entrada")
+        self.assertEqual(len(catalog.rooms), 5)
         self.assertEqual(
             set(catalog.rooms.keys()),
-            {"entry_rift", "stalker_corridor", "shadow_chamber", "seal_sanctum"},
+            {
+                "sala_1_entrada",
+                "sala_2_galeria_ecos",
+                "sala_3_abismo_invertido",
+                "sala_4_antecamara_selo",
+                "sala_5_camara_chefe",
+            },
         )
-        self.assertGreaterEqual(len(catalog.enemies), 3)
-        self.assertGreaterEqual(len(catalog.items), 6)
-        self.assertIn("void_adept_encounter", catalog.dialogues)
+        self.assertEqual(catalog.backpack_capacity, 6)
+        self.assertEqual(catalog.narrative.prece.command_label, "Prece")
+        self.assertGreater(catalog.rolling_hp_rate, 0.0)
         self.assertTrue(catalog.media.sprites)
+        self.assertTrue(catalog.media.battle_sprites)
         self.assertTrue(catalog.media.tiles)
-        self.assertTrue(catalog.media.portraits)
         self.assertTrue(catalog.media.sfx)
         self.assertTrue(catalog.media.music)
 
-    def test_items_catalog_defines_finite_survival_and_tactical_items(self):
-        from src.systems.stage_07_void_cave.stage_07_content_loader import (
-            load_stage_07_catalog,
-        )
-
-        catalog = load_stage_07_catalog()
-
-        expected_items = {
-            "ration",
-            "torch",
-            "bandage",
-            "purifying_herb",
-            "lucky_coin",
-            "bear_trap",
-        }
-        self.assertTrue(expected_items.issubset(catalog.items.keys()))
-
-        ration = catalog.items["ration"]
-        self.assertEqual(ration.hunger_restore, 40)
-        self.assertTrue(ration.is_bait)
-
-        torch = catalog.items["torch"]
-        self.assertEqual(torch.torch_duration, 45)
-
-        bandage = catalog.items["bandage"]
-        self.assertTrue(bandage.cures_bleeding)
-        self.assertEqual(bandage.hp_restore, 10)
-
-        herb = catalog.items["purifying_herb"]
-        self.assertTrue(herb.cures_infection)
-
-        coin = catalog.items["lucky_coin"]
-        self.assertTrue(coin.is_lucky_coin)
-
-        trap = catalog.items["bear_trap"]
-        self.assertTrue(trap.is_trap)
-
-    def test_enemies_have_zero_xp_and_targetable_body_parts(self):
-        from src.systems.stage_07_void_cave.stage_07_content_loader import (
-            load_stage_07_catalog,
-        )
-
-        catalog = load_stage_07_catalog()
-
-        for enemy_id in ("void_pursuer", "void_hound", "void_adept"):
-            self.assertIn(enemy_id, catalog.enemies)
-
-        for enemy in catalog.enemies.values():
-            with self.subTest(enemy_id=enemy.id):
-                self.assertEqual(enemy.xp_reward, 0)
-                self.assertGreaterEqual(len(enemy.parts), 3)
-                part_ids = {part.id for part in enemy.parts}
-                self.assertIn("torso", part_ids)
-                self.assertIn("head", part_ids)
-                self.assertTrue(
-                    any(attack.is_coin_flip and attack.telegraph_text for attack in enemy.attacks),
-                    f"Enemy '{enemy.id}' should define a telegraphed coin-flip attack.",
-                )
-
-        self.assertTrue(catalog.enemies["void_pursuer"].trap_vulnerable)
-        self.assertTrue(catalog.enemies["void_hound"].bait_vulnerable)
-        self.assertEqual(
-            catalog.enemies["void_adept"].dialogue_id,
-            "void_adept_encounter",
-        )
-
-    def test_rooms_form_connected_void_cave_path_to_seal_sanctum(self):
-        from src.systems.stage_07_void_cave.stage_07_content_loader import (
-            load_stage_07_catalog,
-        )
-
-        catalog = load_stage_07_catalog()
-
-        # Verify BFS reachability from entry_rift to seal_sanctum
+        # BFS reachability from start room to all 5 rooms including boss chamber
         visited: set[str] = set()
         queue = [catalog.start_room_id]
         while queue:
@@ -120,53 +54,176 @@ class TestStage07ContentAndModels(unittest.TestCase):
                 self.assertIn(room_exit.target_room_id, catalog.rooms)
                 queue.append(room_exit.target_room_id)
 
-        self.assertIn("seal_sanctum", visited)
         self.assertEqual(visited, set(catalog.rooms.keys()))
 
-        entry = catalog.rooms["entry_rift"]
-        self.assertIsNotNone(entry.player_spawn)
-        self.assertTrue(any(r.id == "risk_chest" for r in entry.risk_interactables))
-        pickup_item_ids = {p.item_id for p in entry.pickups}
-        self.assertTrue(
-            {"torch", "ration", "bandage", "lucky_coin", "bear_trap"}.issubset(
-                pickup_item_ids
-            )
-        )
-
-        corridor = catalog.rooms["stalker_corridor"]
-        self.assertTrue(
-            any(s.enemy_id == "void_pursuer" for s in corridor.enemy_spawns)
-        )
-
-        chamber = catalog.rooms["shadow_chamber"]
-        chamber_enemy_ids = {s.enemy_id for s in chamber.enemy_spawns}
-        self.assertIn("void_hound", chamber_enemy_ids)
-        self.assertIn("void_adept", chamber_enemy_ids)
-
-        sanctum = catalog.rooms["seal_sanctum"]
-        self.assertIsNotNone(sanctum.seal_altar)
-        self.assertEqual(sanctum.seal_altar.id, "seal_altar")
-
-    def test_void_adept_dialogue_has_branching_peaceful_hostile_and_retreat_choices(self):
+    def test_five_rooms_progression_matches_tiers_relics_hazard_inscription_and_boss(self):
         from src.systems.stage_07_void_cave.stage_07_content_loader import (
             load_stage_07_catalog,
         )
 
         catalog = load_stage_07_catalog()
-        tree = catalog.dialogues["void_adept_encounter"]
-        start_node = tree.nodes[tree.start_node_id]
 
-        self.assertGreaterEqual(len(start_node.choices), 3)
-        all_outcomes = {
-            choice.outcome
-            for node in tree.nodes.values()
-            for choice in node.choices
-        }
-        self.assertIn("pacify", all_outcomes)
-        self.assertIn("combat", all_outcomes)
-        self.assertIn("retreat", all_outcomes)
+        room1 = catalog.rooms["sala_1_entrada"]
+        self.assertIsNotNone(room1.player_spawn)
+        self.assertGreaterEqual(len(room1.pickups), 1)
 
-    def test_custom_json_directory_overrides_data_without_code_changes(self):
+        room2 = catalog.rooms["sala_2_galeria_ecos"]
+        room2_tiers = {catalog.enemies[s.enemy_id].tier for s in room2.enemy_spawns}
+        self.assertIn("easy", room2_tiers)
+
+        room3 = catalog.rooms["sala_3_abismo_invertido"]
+        room3_tiers = {catalog.enemies[s.enemy_id].tier for s in room3.enemy_spawns}
+        self.assertIn("medium", room3_tiers)
+        self.assertTrue(room3.hazards, "Sala 3 should include an eccentric status hazard.")
+        room3_pickup_cats = {catalog.items[p.item_id].category for p in room3.pickups}
+        self.assertIn("courage_relic", room3_pickup_cats)
+
+        room4 = catalog.rooms["sala_4_antecamara_selo"]
+        room4_tiers = {catalog.enemies[s.enemy_id].tier for s in room4.enemy_spawns}
+        self.assertIn("hard", room4_tiers)
+        self.assertTrue(
+            room4.inscriptions,
+            "Sala 4 must contain an interactive cave inscription linking Prece to the boss.",
+        )
+        boss_hint_ids = [ins.dialogue_id for ins in room4.inscriptions]
+        self.assertIn("inscricao_prece_chefe", boss_hint_ids)
+        hint_text = " ".join(
+            catalog.narrative.inscriptions["inscricao_prece_chefe"].lines
+        ).lower()
+        self.assertIn("prece", hint_text)
+        self.assertIn("soberano", hint_text)
+
+        room5 = catalog.rooms["sala_5_camara_chefe"]
+        self.assertTrue(
+            any(catalog.enemies[s.enemy_id].is_boss for s in room5.enemy_spawns),
+            "Sala 5 must spawn the final boss.",
+        )
+        self.assertIsNotNone(room5.seal_altar)
+
+    def test_enemies_define_three_tiers_plus_boss_auto_win_drops_and_no_xp(self):
+        from src.systems.stage_07_void_cave.stage_07_content_loader import (
+            load_stage_07_catalog,
+        )
+
+        catalog = load_stage_07_catalog()
+        tiers_present = {enemy.tier for enemy in catalog.enemies.values()}
+        self.assertEqual(tiers_present, {"easy", "medium", "hard", "boss"})
+
+        bosses = [e for e in catalog.enemies.values() if e.is_boss]
+        self.assertEqual(len(bosses), 1)
+        boss = bosses[0]
+        self.assertEqual(boss.tier, "boss")
+        self.assertEqual(boss.auto_win_chance, 0.0)
+        self.assertGreaterEqual(boss.prece_stages_required, 3)
+        self.assertGreaterEqual(len(boss.prece_messages), boss.prece_stages_required)
+        self.assertTrue(boss.normal_attack_barrier_message)
+
+        for enemy in catalog.enemies.values():
+            with self.subTest(enemy_id=enemy.id):
+                self.assertFalse(hasattr(enemy, "xp_reward"))
+                self.assertGreater(enemy.max_hp, 0)
+                self.assertTrue(enemy.attacks)
+                if enemy.tier == "easy":
+                    self.assertGreater(enemy.auto_win_chance, 0.5)
+                    self.assertLess(enemy.auto_win_chance, 1.0)
+                else:
+                    self.assertEqual(enemy.auto_win_chance, 0.0)
+
+                if not enemy.is_boss:
+                    self.assertGreater(enemy.drop_chance, 0.0)
+                    self.assertLessEqual(enemy.drop_chance, 0.35)
+                    self.assertTrue(enemy.drop_pool)
+                    for item_id in enemy.drop_pool:
+                        self.assertIn(item_id, catalog.items)
+
+                for atk in enemy.attacks:
+                    self.assertNotIn(
+                        atk.inflicts_status,
+                        {"stun", "paralysis", "paralisia", "freeze"},
+                    )
+
+    def test_items_cover_all_four_categories_with_portuguese_descriptions(self):
+        from src.systems.stage_07_void_cave.stage_07_content_loader import (
+            load_stage_07_catalog,
+        )
+
+        catalog = load_stage_07_catalog()
+        categories = {item.category for item in catalog.items.values()}
+        self.assertEqual(
+            categories,
+            {"heal", "status_cure", "burst_damage", "courage_relic"},
+        )
+
+        for item in catalog.items.values():
+            with self.subTest(item_id=item.id):
+                self.assertTrue(item.name.strip())
+                self.assertTrue(item.description.strip())
+                if item.category == "heal":
+                    self.assertGreater(item.hp_restore, 0)
+                elif item.category == "status_cure":
+                    self.assertTrue(item.cures_status)
+                elif item.category == "burst_damage":
+                    self.assertGreater(item.burst_damage, 0)
+                elif item.category == "courage_relic":
+                    self.assertGreater(item.courage_bonus, 0)
+                    self.assertTrue(item.is_passive)
+
+    def test_player_state_backpack_limit_rolling_hp_and_effective_courage(self):
+        from src.entities.stage_07_void_cave.stage_07_models import (
+            ECCENTRIC_STATUS_ID,
+            PlayerState,
+        )
+        from src.systems.stage_07_void_cave.stage_07_content_loader import (
+            load_stage_07_catalog,
+        )
+
+        catalog = load_stage_07_catalog()
+        player = catalog.create_player_state()
+
+        self.assertIsInstance(player, PlayerState)
+        self.assertEqual(player.backpack_capacity, 6)
+        self.assertEqual(player.target_hp, player.max_hp)
+        self.assertIsInstance(player.displayed_hp, float)
+        self.assertEqual(player.displayed_hp, float(player.max_hp))
+        self.assertEqual(player.narrative_command_label, "Prece")
+        self.assertIsNone(player.status)
+
+        base_courage = player.base_courage
+        self.assertEqual(player.effective_courage(catalog.items), base_courage)
+
+        # Adding passive Courage relic boosts effective_courage while occupying a slot
+        player.backpack.clear()
+        self.assertTrue(player.add_item("amuleto_coragem"))
+        expected_bonus = catalog.items["amuleto_coragem"].courage_bonus
+        self.assertEqual(
+            player.effective_courage(catalog.items),
+            base_courage + expected_bonus,
+        )
+
+        # Fill remaining 5 slots
+        for _ in range(5):
+            self.assertTrue(player.add_item("pocao_brasa"))
+        self.assertTrue(player.is_backpack_full())
+        self.assertEqual(player.backpack_free_slots(), 0)
+        self.assertFalse(player.add_item("cristal_faisca"))
+
+        # Swap item in slot 1 when full
+        discarded = player.replace_item_at(1, "cristal_faisca")
+        self.assertEqual(discarded, "pocao_brasa")
+        self.assertEqual(player.backpack[1], "cristal_faisca")
+
+        # Safe eccentric status can be assigned and cleared
+        player.status = ECCENTRIC_STATUS_ID
+        self.assertEqual(player.status, "vertigem_vazio")
+
+        # Defeated only when displayed_hp reaches 0.0
+        player.target_hp = 0
+        player.displayed_hp = 12.5
+        self.assertFalse(player.is_defeated())
+        player.displayed_hp = 0.0
+        self.assertTrue(player.is_defeated())
+
+    def test_content_loader_validation_and_custom_json_override(self):
         from src.systems.stage_07_void_cave.stage_07_content_loader import (
             DEFAULT_STAGE_07_DATA_DIR,
             load_stage_07_catalog,
@@ -176,88 +233,50 @@ class TestStage07ContentAndModels(unittest.TestCase):
             tmp_dir = Path(tmp) / "stage_07_custom"
             shutil.copytree(DEFAULT_STAGE_07_DATA_DIR, tmp_dir)
 
-            # Edit items.json and rooms.json
-            items_path = tmp_dir / "items.json"
-            items_data = json.loads(items_path.read_text(encoding="utf-8"))
-            items_data["items"]["ration"]["name"] = "Ração Rúnica Custom"
-            items_data["items"]["ration"]["hunger_restore"] = 55
-            items_path.write_text(json.dumps(items_data, ensure_ascii=False), encoding="utf-8")
-
-            rooms_path = tmp_dir / "rooms.json"
-            rooms_data = json.loads(rooms_path.read_text(encoding="utf-8"))
-            rooms_data["rooms"]["entry_rift"]["name"] = "Fenda Modificada"
-            rooms_path.write_text(json.dumps(rooms_data, ensure_ascii=False), encoding="utf-8")
+            # Rename Prece command label in dialogues.json without code changes
+            dialogues_path = tmp_dir / "dialogues.json"
+            dialogues_data = json.loads(dialogues_path.read_text(encoding="utf-8"))
+            dialogues_data["prece"]["command_label"] = "Ressoar"
+            dialogues_path.write_text(
+                json.dumps(dialogues_data, ensure_ascii=False), encoding="utf-8"
+            )
 
             custom_catalog = load_stage_07_catalog(tmp_dir)
-            self.assertEqual(custom_catalog.items["ration"].name, "Ração Rúnica Custom")
-            self.assertEqual(custom_catalog.items["ration"].hunger_restore, 55)
-            self.assertEqual(custom_catalog.rooms["entry_rift"].name, "Fenda Modificada")
+            self.assertEqual(custom_catalog.narrative.prece.command_label, "Ressoar")
+            self.assertEqual(
+                custom_catalog.create_player_state().narrative_command_label,
+                "Ressoar",
+            )
 
-            # Non-zero xp_reward in custom enemies.json must be rejected (Zero XP pillar)
+            # Reject auto_win_chance >= 1.0 on easy enemy
             enemies_path = tmp_dir / "enemies.json"
             enemies_data = json.loads(enemies_path.read_text(encoding="utf-8"))
-            enemies_data["enemies"]["void_pursuer"]["xp_reward"] = 10
-            enemies_path.write_text(json.dumps(enemies_data, ensure_ascii=False), encoding="utf-8")
+            enemies_data["enemies"]["eco_errante"]["auto_win_chance"] = 1.0
+            enemies_path.write_text(
+                json.dumps(enemies_data, ensure_ascii=False), encoding="utf-8"
+            )
             with self.assertRaises(ValueError):
                 load_stage_07_catalog(tmp_dir)
 
-    def test_body_part_and_enemy_state_disable_attacks_when_destroyed(self):
-        from src.systems.stage_07_void_cave.stage_07_content_loader import (
-            load_stage_07_catalog,
-        )
+            # Reject auto_win_chance > 0 on medium enemy
+            enemies_data["enemies"]["eco_errante"]["auto_win_chance"] = 0.8
+            enemies_data["enemies"]["espectro_espelho"]["auto_win_chance"] = 0.2
+            enemies_path.write_text(
+                json.dumps(enemies_data, ensure_ascii=False), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                load_stage_07_catalog(tmp_dir)
 
-        catalog = load_stage_07_catalog()
-        spawn = catalog.rooms["stalker_corridor"].enemy_spawns[0]
-        enemy = catalog.create_enemy_state(spawn, "stalker_corridor")
+            # Reject xp_reward field (no XP/level-up in Stage 07)
+            enemies_data["enemies"]["espectro_espelho"]["auto_win_chance"] = 0.0
+            enemies_data["enemies"]["eco_errante"]["xp_reward"] = 15
+            enemies_path.write_text(
+                json.dumps(enemies_data, ensure_ascii=False), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                load_stage_07_catalog(tmp_dir)
 
-        self.assertEqual(enemy.enemy_id, "void_pursuer")
-        self.assertTrue(enemy.alive)
-
-        initial_attack_ids = {atk.id for atk in enemy.active_attacks()}
-        weapon_part = enemy.get_part("weapon_arm")
-        self.assertIsNotNone(weapon_part)
-        self.assertFalse(weapon_part.destroyed)
-
-        dealt = weapon_part.take_damage(999)
-        self.assertGreater(dealt, 0)
-        self.assertTrue(weapon_part.destroyed)
-        self.assertEqual(weapon_part.hp, 0)
-
-        remaining_attack_ids = {atk.id for atk in enemy.active_attacks()}
-        for disabled_id in weapon_part.disables_attack_ids:
-            self.assertIn(disabled_id, initial_attack_ids)
-            self.assertNotIn(disabled_id, remaining_attack_ids)
-
-    def test_player_survival_state_and_map_entity_models(self):
-        from src.entities.stage_07_void_cave.stage_07_models import (
-            DroppedBait,
-            PlacedTrap,
-            PlayerSurvivalState,
-        )
-
-        player = PlayerSurvivalState()
-        self.assertEqual(player.hp, 100.0)
-        self.assertEqual(player.max_hp, 100.0)
-        self.assertEqual(player.hunger, 100.0)
-        self.assertEqual(player.mind, 100.0)
-        self.assertEqual(player.xp, 0)
-        self.assertFalse(player.torch_lit)
-
-        player.add_item("ration", 2)
-        self.assertTrue(player.has_item("ration", 2))
-        self.assertTrue(player.consume_item("ration", 1))
-        self.assertEqual(player.inventory["ration"], 1)
-        self.assertFalse(player.consume_item("ration", 5))
-
-        player.torch_timer = 30.0
-        self.assertTrue(player.torch_lit)
-
-        trap = PlacedTrap(room_id="stalker_corridor", x=220.0, y=180.0)
-        self.assertTrue(trap.armed)
-        bait = DroppedBait(room_id="shadow_chamber", x=300.0, y=200.0)
-        self.assertTrue(bait.active)
-
-    def test_media_loader_falls_back_safely_when_files_missing_and_loads_when_present(self):
+    def test_media_store_safe_fallbacks_and_procedural_battle_art(self):
         from src.entities.stage_07_void_cave.stage_07_models import MediaManifest
         from src.systems.stage_07_void_cave.stage_07_content_loader import (
             load_stage_07_catalog,
@@ -267,38 +286,47 @@ class TestStage07ContentAndModels(unittest.TestCase):
         catalog = load_stage_07_catalog()
         store = Stage07MediaStore(catalog.media)
 
-        # No assets exist under assets/stage_07/... -> must return None / False without error
+        # Raw disk assets do not exist under assets/ -> safe None / False
         for key in catalog.media.sprites:
             self.assertIsNone(store.get_sprite(key))
-        for key in catalog.media.tiles:
-            self.assertIsNone(store.get_tile(key))
-        for key in catalog.media.portraits:
-            self.assertIsNone(store.get_portrait(key))
+        for key in catalog.media.battle_sprites:
+            self.assertIsNone(store.get_battle_sprite(key))
         for key in catalog.media.sfx:
             self.assertIsNone(store.get_sfx(key))
             self.assertFalse(store.play_sfx(key))
         for key in catalog.media.music:
             self.assertIsNone(store.get_music_path(key))
 
-        # Unknown keys also return None safely
-        self.assertIsNone(store.get_sprite("nonexistent_key"))
-        self.assertFalse(store.play_sfx("nonexistent_sfx"))
+        # Procedural battle art fallbacks for large enemy art & protagonist back sprite
+        for enemy_id in catalog.enemies:
+            art = store.get_or_create_enemy_battle_art(enemy_id, size=(180, 140))
+            self.assertIsInstance(art, pygame.Surface)
+            self.assertEqual(art.get_size(), (180, 140))
 
-        # When a real image file exists at the configured relative path, loader returns a Surface
+        back_sprite = store.get_or_create_protagonist_back_sprite(size=(84, 76))
+        self.assertIsInstance(back_sprite, pygame.Surface)
+        self.assertEqual(back_sprite.get_size(), (84, 76))
+
+        map_icon = store.get_or_create_map_sprite("player", size=(24, 24))
+        self.assertIsInstance(map_icon, pygame.Surface)
+        self.assertEqual(map_icon.get_size(), (24, 24))
+
+        # When a real file exists in a custom project root, disk image is returned
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            sprite_rel = "assets/stage_07/sprites/player.png"
-            sprite_path = root / sprite_rel
-            sprite_path.parent.mkdir(parents=True, exist_ok=True)
-            surf = pygame.Surface((16, 16))
-            surf.fill((120, 60, 200))
-            pygame.image.save(surf, str(sprite_path))
+            rel_path = "assets/stage_07/battle/protagonist_back.png"
+            full_path = root / rel_path
+            full_path.parent.mkdir(parents=True, exist_ok=True)
+            surf = pygame.Surface((84, 76))
+            surf.fill((80, 160, 220))
+            pygame.image.save(surf, str(full_path))
 
-            custom_manifest = MediaManifest(sprites={"player": sprite_rel})
-            custom_store = Stage07MediaStore(custom_manifest, project_root=root)
-            loaded = custom_store.get_sprite("player")
+            manifest = MediaManifest(battle_sprites={"protagonist_back": rel_path})
+            custom_store = Stage07MediaStore(manifest, project_root=root)
+            loaded = custom_store.get_or_create_protagonist_back_sprite(size=(84, 76))
             self.assertIsInstance(loaded, pygame.Surface)
-            self.assertEqual(loaded.get_size(), (16, 16))
+            self.assertEqual(loaded.get_size(), (84, 76))
+            self.assertEqual(loaded.get_at((10, 10))[:3], (80, 160, 220))
 
 
 if __name__ == "__main__":
