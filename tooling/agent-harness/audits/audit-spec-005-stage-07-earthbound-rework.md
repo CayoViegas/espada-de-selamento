@@ -31,3 +31,38 @@
   `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests`
 - **Result:** **Verified (PASS)** — `Ran 204 tests in 1.078s`, `OK`.
 - **Not Verified (Interactive Display):** Live interactive `.\venv\Scripts\python.exe main.py` playtest (visual feel of battle art, Rolling HP pacing, and Sala 4 inscription) requires a desktop display outside the headless sandbox and is recommended for final User Verification.
+
+---
+
+# Audit Addendum: spec-005 Revision 2 (2026-12-24)
+
+- **Spec Revision:** Revision 2 (reopened `Draft` → explicit user approval `Approved` → `In Progress`, 2026-12-24)
+- **Verdict:** **PASS**
+
+## Lifecycle & Artifact Chain Check (Revision 2)
+- **All 5 Tasks Complete with Independent QA PASS:** **Verified**
+  - `task-005-01`..`03`: `Complete`, `qa-task-005-01`..`03`: **PASS** (v1).
+  - `task-005-04-rebalance-combat-cadence-and-persona-strike.md`: `Complete`, `qa-task-005-04`: **PASS**.
+  - `task-005-05-odometers-combat-feedback-and-strike-ui.md`: `Complete`, `qa-task-005-05`: **PASS**.
+- **Role Independence / No-Self-Approval:** **Verified** — Independent read-only audit after per-task coding and QA; no production code or tests modified by auditor.
+
+## Constraints Verification (Revision 2)
+- **No new external dependencies:** **Verified** (`git status --short` shows only Stage 07 data/code/tests and `tooling/agent-harness/` artifacts; Python + `pygame-ce` only).
+- **`assets/.gitkeep` untouched:** **Verified** (`assets/` contains solely `.gitkeep`, 0 bytes).
+- **Rest of game preserved & UI discipline:** **Verified** — All 208 project tests pass; upper 70% battle viewport (`y < 252`) remains free of menus, banners, logs, and player status, admitting only the compact enemy head odometer (`74x20`) and ephemeral impact callouts.
+
+## Revision 2 Acceptance Criteria Matrix (`AC-04`, `AC-05`, `AC-05a`, `AC-11a`, `AC-12`, `AC-20`, `AC-20a`, `AC-22`, `AC-22a`, `AC-24`)
+- **AC-04 & AC-22 (Player Mechanical Rolling HP Odometer & Bottom HUD):** **Verified** — Reusable `draw_odometer` in `stage_07_hud.py` renders 3 individual scrolling digit drums in the bottom-right `status_panel` alongside proportional HP bar, target-HP marker, Courage, `[VERTIGEM]` badge, turn/phase badge (`SUA VEZ`, `AÇÃO...`, `ATAQUE INIMIGO!`, `INICIANDO...`), and dimmed command menu while locked.
+- **AC-05 (Slower Solo Calibration & Pause Outside Player Control):** **Verified** — `rolling_hp_rate` lowered to `4.5` HP/s in `data/stage_07_void_cave/rooms.json` and `Stage07Catalog`; `CombatSession.update(dt)` strictly gates downward player HP drain to `phase == "player_turn"`, pausing during `intro`, `player_feedback`, and `enemy_feedback`.
+- **AC-05a (Rolling Damage Visual Alert):** **Verified** — While `is_player_hp_rolling` / `is_player_in_mortal_danger`, `draw_battle_hud` pulses amber/red borders and panel tint and displays `"ROLANDO!"` / `"PERIGO! CURE-SE!"`.
+- **AC-11a (Solo-Fair Enemy Rebalance):** **Verified** — `data/stage_07_void_cave/enemies.json` rebalanced for 120 HP / 6-slot solo play: `easy` (24–28 HP / 8–10 dmg), `medium` (44–50 HP / 14–16 dmg), `hard` (72 HP / 18–22 dmg), `boss` (105 HP / 20–25 dmg).
+- **AC-12 (Fair Overworld Vision & Persona-Style Sword Strike):** **Verified** — `stage_07_exploration.py` patrols waypoints without instant snap-face, alerting only inside frontal vision cone (`vision_cone_cos = 0.35`) after `0.35s` with smooth rotation (`_rotate_facing_toward`); `SPACE`/`J`/`X`/`Z` triggers `trigger_player_strike()` with crescent slash arc rendering (`_draw_player_strike_arc`) and patrol/`?`/`!` vision cones; side/back strike → `player_advantage`, front strike → `neutral`, enemy body contact first → `enemy_advantage`, preserving `< 100%` `easy` Auto-Win.
+- **AC-20 & AC-20a (Upper Viewport Discipline & Compact Enemy Head Odometer):** **Verified** — `get_battle_layout` anchors compact `enemy_odometer_rect` (`74x20`) directly above `enemy_art`; `draw_battle_scene` renders smooth `enemy_displayed_hp` (`40.0` HP/s) via `draw_odometer` with no top menus/banners/logs.
+- **AC-22a (Stepped Combat Feedback & VFX):** **Verified** — Distinct timed phases (`intro`, `player_turn`, `player_feedback`, `enemy_feedback`) prevent overwriting player actions with enemy counterattacks in the same frame; confirm keys fast-forward locked feedback via `skip_feedback_phase()`; hit flash + shake on enemy/player sprites, red hit border pulse, and floating `CombatVisualEvent` callouts (`-18`, `+45 HP`, `SMAAAASH!!`, `ERROU!`, `1 HP!`, `PRECE`).
+- **AC-01–AC-24 (Full Continuity & Headless Test Coverage):** **Verified** — All v1 and Revision 2 ACs remain satisfied and covered by deterministic headless unit and scene tests.
+
+## Independent Verification Evidence (Revision 2)
+- **Command (PowerShell 5.1, headless SDL):**
+  `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests`
+- **Result:** **Verified (PASS)** — `Ran 208 tests in 1.178s`, `OK`.
+- **Not Verified (Interactive Display):** Live windowed playtest (`.\venv\Scripts\python.exe main.py`) to feel interactive strike timing, odometer scroll, and combat cadence remains for User Verification.

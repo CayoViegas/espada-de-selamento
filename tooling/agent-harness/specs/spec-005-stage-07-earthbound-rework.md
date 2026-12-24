@@ -13,9 +13,13 @@ Stage 07 — Caverna do Vazio: Rework em RPG Solo Estilo EarthBound com Layout d
 Complete
 
 > **Revision Record (1):** Updated on 2026-12-23 per user request: nome provisório `Prece` para o comando narrativo, 3 faixas de inimigos (`fácil`, `médio`, `difícil`) com vitória automática probabilística (< 100%) apenas para fáceis, chance baixa de drop de itens, remoção de progressão de nível, Coragem baseada em valor base + itens passivos na mochila, 5 salas conectadas, descrição visível dos itens na mochila e mensagem/pista ambiental na caverna ligando a `Prece` ao chefe final.
-> **Approval Record:** Explicitly approved by the user on 2026-12-23 (`Draft → Approved`).
-> **Implementation Started:** 2026-12-23 (`Approved → In Progress`).
-> **Completion Record:** All 3 tasks (`task-005-01`..`03`) passed independent QA and final independent audit (`audit-spec-005-stage-07-earthbound-rework.md`) passed on 2026-12-23 (`In Progress → Complete`).
+> **Approval Record (v1):** Explicitly approved by the user on 2026-12-23 (`Draft → Approved`).
+> **Implementation Started (v1):** 2026-12-23 (`Approved → In Progress`).
+> **Completion Record (v1):** All 3 tasks (`task-005-01`..`03`) passed independent QA and final independent audit (`audit-spec-005-stage-07-earthbound-rework.md`) passed on 2026-12-23 (`In Progress → Complete`).
+> **Revision Record (2):** Reopened to `Draft` on 2026-12-24 after playtesting by the writer and user: melhorar drasticamente o feedback passo a passo de combate (fases distintas entre ação do jogador e ataque inimigo, números/efeitos visuais claros), rebalancear inimigos (reduzir força/dano excessivo), adicionar caixa compacta com odômetro de HP perto da cabeça do inimigo, renderizar também o HP do jogador como odômetro mecânico rolante, ampliar a janela real de reação do contador rolante (ritmo bem mais lento, sem drenar enquanto o controle do jogador estiver travado em animações/mensagens, com alerta visual claro ao sofrer dano), corrigir a rotação/detecção dos inimigos no mapa (sem girar instantaneamente para o jogador) e adicionar **golpe de iniciação no mapa estilo *Persona*** (acertar pelos lados/costas = Vantagem do Jogador; acertar de frente = Combate Normal; inimigo encostar primeiro = Desvantagem do Jogador).
+> **Approval Record (v2):** Explicitly approved by the user on 2026-12-24 (`Draft → Approved`).
+> **Implementation Started (v2):** 2026-12-24 (`Approved → In Progress`).
+> **Completion Record (v2):** Revision 2 tasks (`task-005-04`, `task-005-05`) passed independent QA and Revision 2 independent audit (`audit-spec-005-stage-07-earthbound-rework.md`) passed on 2026-12-24 (`In Progress → Complete`).
 
 ## Summary
 
@@ -39,8 +43,9 @@ O jogador entra no portal **Stage 7: Caverna do Vazio** pelo Lobby, explora a ca
 - **AC-03**: Derrota (quando o HP exibido pelo contador rolante atinge `0`) apresenta estado claro de fim de tentativa com opções de reiniciar o Stage 07 ou retornar ao Lobby; os atalhos universais (`ESC` para Lobby, `R` para reiniciar a fase) funcionam em todos os estados do estágio.
 
 ### 2. Pilar 1 — Contador Rolante de HP (Calibrado para Solo)
-- **AC-04**: Ao sofrer dano em combate, o HP real alvo do jogador é reduzido, mas o **HP exibido** desce continuamente em tempo real por meio de um **contador rolante (odômetro)** visível na interface inferior.
-- **AC-05**: A velocidade de queda do contador rolante é calibrada **mais lenta para combate solo**, garantindo janela humana reagível para o jogador navegar no menu no seu próprio turno e usar uma cura ou finalizar a batalha antes que o contador atinja `0`, preservando a urgência sem gerar mortes instantâneas inevitáveis.
+- **AC-04**: Ao sofrer dano em combate, o HP real alvo do jogador é reduzido, mas o **HP exibido** desce continuamente em tempo real por meio de um **odômetro mecânico rolante** (dígitos com rolagem visual estilo *EarthBound*) na interface inferior.
+- **AC-05**: A velocidade de queda do contador rolante é calibrada **sensivelmente mais lenta para combate solo** (ex.: ~4–6 HP/s, configurável nos dados) e **pausa/não drena fatalmente enquanto o jogador estiver sem controle do menu** (durante animações ou pausas de leitura de turno), garantindo vários segundos reais de janela ativa no turno do jogador para perceber o dano, abrir a `Mochila` e se curar (ou finalizar a batalha) antes que o contador chegue a `0`.
+- **AC-05a (Alerta de Dano Rolando)**: Enquanto o HP do jogador está descendo (`displayed_hp > target_hp`), o odômetro e o painel do jogador exibem **sinalização visual imediata e inequívoca** de dano em andamento (ex.: destaque/piscar âmbar ou vermelho crítico quando o dano pendente é alto/letal), evitando que o jogador continue atacando sem notar que precisa se curar.
 - **AC-06**: Se o jogador curar HP ou vencer o combate enquanto o contador ainda está descendo (antes de atingir `0`), a queda é interrompida/revertida imediatamente — dano letal pendente não mata o jogador caso a cura ou a vitória aconteça a tempo.
 - **AC-07**: O jogador só é derrotado no momento em que o valor atual do contador rolante efetivamente chega a `0`.
 
@@ -55,10 +60,17 @@ O jogador entra no portal **Stage 7: Caverna do Vazio** pelo Lobby, explora a ca
   - **Fáceis**: ameaças menores com alta chance de vitória automática;
   - **Médios**: combates por turnos balanceados padrão;
   - **Difíceis**: encontros mais desafiadores que pressionam o contador rolante e exigem uso tático da mochila.
-- **AC-12 (Vantagem de Contato)**: A direção/condição do contato no mapa determina a iniciativa do combate:
-  - Encostar no inimigo **pelas costas** (fora do seu campo frontal) inicia a batalha com **Vantagem do Jogador** (primeiro turno garantido e feedback claro de emboscada favorável);
-  - Ser tocado pelas costas ou surpreendido pelo inimigo inicia com **Vantagem do Inimigo** (inimigo age primeiro);
-  - Contato frontal padrão inicia combate neutro com ordem regular.
+- **AC-11a (Balanceamento Justo para Solo)**: Os valores de HP e dano de ataque de todos os inimigos (`fácil`, `médio`, `difícil` e `chefe`) são balanceados para uma travessia justa das 5 salas por um protagonista solo com mochila de 6 slots — sem golpes punitivos demais logo nos primeiros encontros:
+  - **Fáceis**: derrotáveis em poucos golpes, causando dano leve;
+  - **Médios**: combates moderados vencíveis sem esgotar a mochila;
+  - **Difíceis** e **Chefe**: desafiadores e tensos, exigindo atenção ao contador rolante e uso tático de curas/itens, mas sem dano desproporcional que elimine o jogador antes de reagir.
+- **AC-12 (Golpe de Iniciação estilo *Persona*, Visão Justa e Vantagem de Contato)**:
+  - Os inimigos no mapa seguem sua orientação de patrulha e **não viram instantaneamente para o jogador** fora do seu cone frontal de visão/alcance justo (rotação/alerta com atraso perceptível), permitindo contorná-los pelos flancos e pelas costas.
+  - Durante a exploração top-down, o protagonista pode desferir um **golpe rápido de espada no mapa** (com arco visual claro na direção em que olha, estilo *Persona*) para iniciar o encontro ativamente.
+  - A iniciativa do combate é determinada pela forma como o encontro começa:
+    - **Golpe do jogador acertando o inimigo pelos lados (flancos) ou pelas costas**: inicia com **Vantagem do Jogador** (primeiro turno garantido e feedback claro de emboscada favorável);
+    - **Golpe do jogador acertando o inimigo de frente**: inicia em **Combate Normal (Neutro)**;
+    - **Inimigo encostando no jogador primeiro** (sem ser atingido pelo golpe do jogador antes): inicia com **Desvantagem do Jogador / Vantagem do Inimigo** (inimigo age primeiro).
 - **AC-13 (Vitória Automática e Drops Raros)**:
   - Ao entrar em contato com inimigos da faixa **Fácil**, há uma **chance alta, porém inferior a 100%** (configurável nos dados; ex.: ~70–85%), de resolver o encontro com **Vitória Automática** instantânea (feedback visual/textual rápido sem abrir a tela de batalha completa). Quando a chance não dispara, o combate abre normalmente; inimigos **Médios**, **Difíceis** e o **Chefe** nunca sofrem vitória automática.
   - Derrotar inimigos (em combate normal ou por vitória automática) possui uma **chance baixa** (configurável nos dados) de **dropar um item**, respeitando a interface e o limite de slots da mochila.
@@ -77,16 +89,20 @@ O jogador entra no portal **Stage 7: Caverna do Vazio** pelo Lobby, explora a ca
   - Em combate, reduz a precisão ou aplica efeito excêntrico mitigável sem nunca impedir o jogador de agir (nenhum inimigo ou evento aplica paralisia total, *stun* de perda de turno ou confusão letal auto-destrutiva em combate solo).
 - **AC-19**: O status excêntrico pode ser curado por item específico da mochila, ponto de recuperação ou dissipação prevista, mantendo sempre contrajogada justa.
 
-### 7. Interface de Combate (Arte no Topo, Protagonista de Costas, HUD Exclusivamente em Baixo)
-- **AC-20 (Topo Livre para Arte)**: Durante todo o combate, a porção superior da tela (aprox. 65–75% superiores) permanece **completamente livre de caixas de texto, banners de log, barras de status ou menus**, exibindo o cenário da Caverna do Vazio e a **arte do inimigo em destaque no centro-superior**.
+### 7. Interface de Combate (Arte no Topo, Odômetros, Protagonista de Costas, HUD em Baixo e Feedback Claro)
+- **AC-20 (Topo Livre para Arte)**: Durante todo o combate, a porção superior da tela (aprox. 65–75% superiores) permanece **livre de caixas de texto, banners de log, menus ou barras globais**, exibindo o cenário da Caverna do Vazio e a **arte do inimigo em destaque no centro-superior**, admitindo como única exceção pontual a **caixa compacta do odômetro de HP do inimigo próxima à cabeça dele** (`AC-20a`).
+- **AC-20a (Odômetro de HP do Inimigo)**: O HP do inimigo é exibido em uma **caixa compacta com odômetro numérico rolante** posicionada **perto da cabeça do inimigo** (acima ou imediatamente ao lado da parte superior da arte do inimigo), rolando suavemente quando o inimigo sofre dano sem cobrir o corpo/arte principal nem invadir os cantos com banners.
 - **AC-21 (Protagonista de Costas)**: O **sprite do protagonista visto de costas** é renderizado no plano inferior-central da área de cena (logo acima da barra de UI), voltado para o inimigo ao fundo, reproduzindo a composição de perspectiva da referência visual de *Fear & Hunger* adaptada para herói solo.
-- **AC-22 (HUD Unificada na Parte Inferior)**: Toda a interface de combate (menu de comandos, status do protagonista, contador rolante de HP, ícone/indicador de status ativo e caixa/faixa de mensagens de combate) fica confinada à **faixa inferior da tela**, organizada em painéis laterais claros inspirados na referência:
+- **AC-22 (HUD Unificada na Parte Inferior com Odômetro do Jogador)**: Toda a interface de controle e informações do protagonista (menu de comandos, status do protagonista, odômetro rolante de HP, ícone/indicador de status ativo e caixa/faixa de mensagens de combate) fica confinada à **faixa inferior da tela**, organizada em painéis laterais claros inspirados na referência:
   - **Painel esquerdo**: lista vertical de comandos do jogador (incluindo Atacar, **`Prece`**, Mochila/Itens e Defender/Fugir);
-  - **Painel direito**: identidade do protagonista, **Contador Rolante de HP** (numérico com efeito de rolagem visível + barra proporcional), indicador de Coragem efetiva/status ativo e área integrada para mensagens/feedback do turno e seleção de itens com suas descrições.
+  - **Painel direito**: identidade do protagonista, **Odômetro Mecânico Rolante de HP** (dígitos em caixas individuais com animação vertical de rolagem + barra proporcional e alerta visual quando drenando), indicador de Coragem efetiva/status ativo e área integrada para mensagens/feedback do turno e seleção de itens com suas descrições.
+- **AC-22a (Feedback Claro e Cadenciado de Combate)**: Cada ação de combate (ataque do jogador, crítico `SMAAAASH!!`, erro por `vertigem_vazio`, uso de item, `Prece`, barreira do chefe, contra-ataque do inimigo, sobrevivência com `1 HP` por Coragem) é comunicada em **etapas legíveis e separadas** — nunca sobrescrevendo instantaneamente a ação do jogador com a resposta do inimigo no mesmo frame:
+  - Há uma pausa curta/cadência clara entre a ação do jogador e a reação do inimigo (e confirmação visual clara do momento em que o jogador volta a ter o turno no menu);
+  - Impactos, curas, críticos, erros e ataques recebidos disparam **feedback visual imediato na cena** (ex.: flash/tremor no alvo atingido, números flutuantes de dano/cura ou aviso destacado de `SMAAAASH!!` / `ERROU!` / `DANO!`) acompanhado de mensagens curtas e explícitas no painel inferior.
 
 ### 8. Coesão Temática, Dados Editáveis e Testabilidade
 - **AC-23**: Todos os textos, inimigos, chefe, itens, status, diálogos e referências de assets/áudio são mantidos em português dentro do tema de *A Espada de Selamento* (Caverna do Vazio, portador da Espada de Selamento, Selos Cósmicos) e carregados de arquivos de dados legíveis e editáveis (JSON), com fallback procedural seguro caso sprites/sons externos ainda não existam.
-- **AC-24**: Todas as mecânicas centrais (contador rolante de HP em tempo real, interrupção por cura/vitória, Comando Narrativo Exclusivo e progressão do chefe, direção de contato + vitória automática, limite da mochila, Coragem 1 HP + `SMAAAASH!!`, status excêntrico sem trava de turno e layout/fluxo de cena) possuem testes automatizados determinísticos executáveis em ambiente headless (`SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`).
+- **AC-24**: Todas as mecânicas centrais (contador rolante de HP em tempo real com pausa fora do controle do jogador, interrupção por cura/vitória, Comando Narrativo Exclusivo `Prece` e progressão do chefe, golpe de iniciação no mapa + visão/rotação justa + vantagem de contato + vitória automática, limite da mochila e descrições, Coragem 1 HP + `SMAAAASH!!`, status excêntrico sem trava de turno, odômetros de jogador/inimigo, cadência de feedback e layout/fluxo de cena) possuem testes automatizados determinísticos executáveis em ambiente headless (`SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`).
 
 ## Assumptions
 
@@ -104,7 +120,7 @@ O jogador entra no portal **Stage 7: Caverna do Vazio** pelo Lobby, explora a ca
 - **Preservação do restante do jogo**: Não quebrar o Lobby, `GameState`, o total de `8` Selos Cósmicos nem nenhuma outra fase (`stage_01`–`stage_06`, `secret_02`) ou seus testes.
 - **Sem arquivos em `assets/`**: Manter `assets/.gitkeep` intacto; usar placeholders procedurais coerentes quando sprites/áudios referenciados em dados não existirem.
 - **Determinismo em testes**: Rolagens de Coragem (*Guts*: 1 HP e `SMAAAASH!!`), precisão sob status excêntrico e comportamento de tempo do contador rolante devem aceitar injeção de aleatoriedade/seed e avanço explícito de delta-time (`dt`) para testes headless confiáveis.
-- **Disciplina de UI**: Nenhuma informação de combate (mensagens, nomes, HP, menus ou banners) pode invadir a porção superior da tela reservada à arte do inimigo e ao cenário.
+- **Disciplina de UI**: Nenhum menu, painel de status do jogador, banner global ou caixa de log pode invadir a porção superior da tela reservada à arte do inimigo e ao cenário — apenas a caixa compacta do odômetro de HP do inimigo próxima à cabeça dele e indicadores visuais efêmeros de impacto (números de dano/`SMAAAASH!!`) são permitidos na área de cena.
 
 ## Non Goals
 

@@ -73,50 +73,122 @@ def _make_enemy(
     return enemy
 
 
+def _advance_to_player_turn(session: CombatSession, max_steps: int = 40) -> list[str]:
+    """Steps update(dt) until CombatSession reaches player_turn or a terminal state."""
+    collected: list[str] = []
+    for _ in range(max_steps):
+        if session.status != "ongoing" or session.phase == "player_turn":
+            break
+        collected.extend(session.update(0.1))
+    return collected
+
+
 class TestRollingHPCounter(unittest.TestCase):
-    """Verifies AC-04, AC-05, AC-06, AC-07: real-time rolling HP odometer calibrated for solo."""
+    """Verifies AC-04, AC-05, AC-05a, AC-06, AC-07, AC-22a: stepped combat & safe rolling HP."""
 
     def setUp(self) -> None:
         self.catalog = load_stage_07_catalog()
 
-    def test_lethal_damage_rolls_down_over_time_and_only_defeats_at_zero(self) -> None:
+    def test_lethal_damage_rolls_only_during_player_turn_and_defeats_at_zero(self) -> None:
         player = self.catalog.create_player_state()
-        player.target_hp = 30
-        player.displayed_hp = 30.0
+        player.target_hp = 15
+        player.displayed_hp = 15.0
         enemy = _make_enemy(self.catalog, "colosso_vazio")
-        # High float -> no guts survival, attack hits, enemy hits with heavy attack
+        # High float -> attack hits, no crit, no guts survival
         rng = _FixedSequenceRng(floats=[0.5, 0.99, 0.99], choice_index=0)
         session = CombatSession(
             player=player,
             enemy=enemy,
             items_catalog=self.catalog.items,
             prece_data=self.catalog.narrative.prece,
-            rolling_hp_rate=12.0,
+            rolling_hp_rate=5.0,
             rng=rng,
         )
 
+        # Starts in intro phase; input is rejected until player_turn
+        self.assertEqual(session.phase, "intro")
+        self.assertFalse(session.can_player_act)
+        self.assertEqual(session.player_attack(), [])
+        self.assertFalse(session.last_action_accepted)
+        _advance_to_player_turn(session)
+        self.assertEqual(session.phase, "player_turn")
+        self.assertTrue(session.can_player_act)
+
+        # Player attacks -> enters player_feedback; enemy has NOT attacked yet!
         session.player_attack()
+        self.assertEqual(session.phase, "player_feedback")
+        self.assertEqual(player.target_hp, 15)
+        self.assertEqual(player.displayed_hp, 15.0)
 
-        # Target HP dropped to 0, but displayed_hp is still 30.0 -> NOT defeated yet!
+        # Step through player_feedback until enemy counterattacks -> enemy_feedback
+        while session.phase == "player_feedback":
+            session.update(0.1)
+        self.assertEqual(session.phase, "enemy_feedback")
+        # Enemy lethal blow reduced target_hp to 0, but displayed_hp MUST NOT drain during enemy_feedback!
         self.assertEqual(player.target_hp, 0)
-        self.assertEqual(player.displayed_hp, 30.0)
+        self.assertEqual(player.displayed_hp, 15.0)
+        self.assertTrue(session.is_player_hp_rolling)
+        self.assertTrue(session.is_player_in_mortal_danger)
+
+        # Even while stepping through enemy_feedback, displayed_hp stays frozen at 15.0 (AC-05)
+        session.update(0.2)
+        if session.phase == "enemy_feedback":
+            self.assertEqual(player.displayed_hp, 15.0)
+
+        # Once enemy_feedback ends and player_turn begins, NOW rolling HP drains at 5.0 HP/s
+        _advance_to_player_turn(session)
+        self.assertEqual(session.phase, "player_turn")
+        hp_at_turn_start = player.displayed_hp
+        self.assertGreater(hp_at_turn_start, 10.0)
         self.assertEqual(session.status, "ongoing")
 
-        # After 1.0s at 12 HP/s -> displayed_hp = 18.0 (solo-friendly reaction window)
+        # After 1.0s of active player_turn at 5.0 HP/s -> drops by 5.0
         session.update(1.0)
-        self.assertAlmostEqual(player.displayed_hp, 18.0, places=3)
+        self.assertAlmostEqual(player.displayed_hp, hp_at_turn_start - 5.0, places=2)
         self.assertEqual(session.status, "ongoing")
 
-        # After another 1.0s -> displayed_hp = 6.0, still alive!
-        session.update(1.0)
-        self.assertAlmostEqual(player.displayed_hp, 6.0, places=3)
-        self.assertEqual(session.status, "ongoing")
-
-        # Final 0.6s brings displayed_hp to 0.0 -> NOW defeat triggers
-        session.update(0.6)
+        # Drain remaining HP -> defeat triggers ONLY when displayed_hp reaches 0.0
+        session.update(3.0)
         self.assertEqual(player.displayed_hp, 0.0)
         self.assertEqual(session.status, "defeat")
+        self.assertEqual(session.phase, "defeat")
         self.assertTrue(player.is_defeated())
+
+    def test_stepped_cadence_emits_visual_events_and_rolls_enemy_displayed_hp(self) -> None:
+        player = self.catalog.create_player_state()
+        enemy = _make_enemy(self.catalog, "espectro_espelho")
+        rng = _FixedSequenceRng(floats=[0.1, 0.99, 0.99], choice_index=0)
+        session = CombatSession(
+            player=player,
+            enemy=enemy,
+            items_catalog=self.catalog.items,
+            prece_data=self.catalog.narrative.prece,
+            rng=rng,
+        )
+        self.assertEqual(session.enemy_displayed_hp, float(enemy.max_hp))
+        _advance_to_player_turn(session)
+
+        session.player_attack()
+        self.assertEqual(session.phase, "player_feedback")
+        self.assertGreater(session.enemy_hit_flash, 0.0)
+        self.assertGreater(session.enemy_shake_timer, 0.0)
+        self.assertTrue(
+            any(ev.target == "enemy" and ev.kind == "damage" for ev in session.visual_events)
+        )
+        # Enemy displayed HP starts above new enemy.hp and rolls down smoothly
+        self.assertGreater(session.enemy_displayed_hp, float(enemy.hp))
+        session.update(0.1)
+        self.assertLess(session.enemy_displayed_hp, float(enemy.max_hp))
+
+        # Step into enemy_feedback -> player hit flash/shake & damage visual event emitted
+        while session.phase == "player_feedback":
+            session.update(0.1)
+        self.assertEqual(session.phase, "enemy_feedback")
+        self.assertGreater(session.player_hit_flash, 0.0)
+        self.assertGreater(session.player_shake_timer, 0.0)
+        self.assertTrue(
+            any(ev.target == "player" and ev.kind == "damage" for ev in session.visual_events)
+        )
 
     def test_healing_mid_roll_stops_and_reverses_pending_lethal_damage(self) -> None:
         player = self.catalog.create_player_state()
@@ -124,30 +196,30 @@ class TestRollingHPCounter(unittest.TestCase):
         player.target_hp = 0
         player.displayed_hp = 24.0
         enemy = _make_enemy(self.catalog, "eco_errante")
-        # Enemy attack does 12 - 4 = 8 dmg, which won't kill after +45 heal
         rng = _FixedSequenceRng(floats=[0.99], choice_index=0)
         session = CombatSession(
             player=player,
             enemy=enemy,
             items_catalog=self.catalog.items,
             prece_data=self.catalog.narrative.prece,
-            rolling_hp_rate=12.0,
+            rolling_hp_rate=5.0,
             rng=rng,
         )
+        _advance_to_player_turn(session)
 
-        # Roll down slightly to 18.0
+        # Roll down slightly from 24.0 to 21.5 during player_turn
         session.update(0.5)
-        self.assertAlmostEqual(player.displayed_hp, 18.0, places=3)
+        self.assertAlmostEqual(player.displayed_hp, 21.5, places=2)
         self.assertEqual(session.status, "ongoing")
 
         # Use Poção de Brasa (+45 HP) before counter hits 0 -> survives!
         session.player_use_item(0)
-        self.assertGreater(player.target_hp, 18)
+        self.assertGreater(player.target_hp, 22)
         self.assertEqual(session.status, "ongoing")
 
         # Updating now rolls displayed_hp UPWARD toward target_hp
         before = player.displayed_hp
-        session.update(0.5)
+        session.update(0.3)
         self.assertGreater(player.displayed_hp, before)
         self.assertEqual(session.status, "ongoing")
 
@@ -156,20 +228,21 @@ class TestRollingHPCounter(unittest.TestCase):
         player.target_hp = 0
         player.displayed_hp = 15.0
         enemy = _make_enemy(self.catalog, "eco_errante", hp_override=10)
-        # Hit succeeds, no crit, no drop
         rng = _FixedSequenceRng(floats=[0.1, 0.99, 0.99])
         session = CombatSession(
             player=player,
             enemy=enemy,
             items_catalog=self.catalog.items,
             prece_data=self.catalog.narrative.prece,
-            rolling_hp_rate=12.0,
+            rolling_hp_rate=5.0,
             rng=rng,
         )
+        _advance_to_player_turn(session)
 
         session.player_attack()
 
         self.assertEqual(session.status, "victory")
+        self.assertEqual(session.phase, "victory")
         self.assertGreater(player.displayed_hp, 0.0)
         self.assertGreaterEqual(player.target_hp, 1)
         self.assertFalse(player.is_defeated())
@@ -203,7 +276,9 @@ class TestPreceAndFinalBoss(unittest.TestCase):
         )
 
         self.assertIn("Prece", session.get_command_labels())
+        _advance_to_player_turn(session)
         logs = session.player_prece()
+        _advance_to_player_turn(session)
 
         self.assertTrue(any("Prece" in line or "Espada" in line or "Vazio" in line for line in logs))
         self.assertGreater(player.target_hp, 80)
@@ -221,6 +296,7 @@ class TestPreceAndFinalBoss(unittest.TestCase):
             prece_data=self.catalog.narrative.prece,
             rng=rng,
         )
+        _advance_to_player_turn(session)
 
         # Normal attack cannot finish boss -> clamps at 1 HP with barrier message
         atk_logs = session.player_attack()
@@ -228,6 +304,7 @@ class TestPreceAndFinalBoss(unittest.TestCase):
         self.assertTrue(boss.alive)
         self.assertEqual(session.status, "ongoing")
         self.assertTrue(any("barreira" in line.lower() or "prece" in line.lower() for line in atk_logs))
+        _advance_to_player_turn(session)
 
         # Burst damage item also cannot bypass boss barrier
         burst_logs = session.player_use_item(0)
@@ -235,6 +312,7 @@ class TestPreceAndFinalBoss(unittest.TestCase):
         self.assertTrue(boss.alive)
         self.assertEqual(session.status, "ongoing")
         self.assertTrue(any("barreira" in line.lower() or "prece" in line.lower() for line in burst_logs))
+        _advance_to_player_turn(session)
 
         # Advance Prece emotional stages (3 required)
         required = boss.prece_stages_required
@@ -248,6 +326,7 @@ class TestPreceAndFinalBoss(unittest.TestCase):
             self.assertEqual(boss.prece_stages_completed, stage)
             self.assertEqual(session.status, "ongoing")
             self.assertTrue(any("prece" in line.lower() for line in logs))
+            _advance_to_player_turn(session)
 
         # Final Prece seals and defeats the Final Boss!
         player.target_hp = 0
@@ -279,8 +358,8 @@ class TestCourageAndSafeEccentricStatus(unittest.TestCase):
 
     def test_courage_triggers_1hp_willpower_survival_on_mortal_blow(self) -> None:
         player = self.catalog.create_player_state()
-        player.target_hp = 20
-        player.displayed_hp = 20.0
+        player.target_hp = 12
+        player.displayed_hp = 12.0
         player.backpack = ["amuleto_coragem"]
         enemy = _make_enemy(self.catalog, "colosso_vazio")
         # 1) player hit roll=0.1 (hits), 2) crit roll=0.99 (no crit), 3) guts roll=0.01 (survives!)
@@ -292,12 +371,14 @@ class TestCourageAndSafeEccentricStatus(unittest.TestCase):
             prece_data=self.catalog.narrative.prece,
             rng=rng,
         )
+        _advance_to_player_turn(session)
 
-        logs = session.player_attack()
+        session.player_attack()
+        enemy_logs = _advance_to_player_turn(session)
 
         self.assertTrue(session.last_guts_survived)
         self.assertEqual(player.target_hp, 1)
-        self.assertTrue(any("1 hp" in line.lower() or "coragem" in line.lower() for line in logs))
+        self.assertTrue(any("1 hp" in line.lower() or "coragem" in line.lower() for line in enemy_logs))
 
     def test_courage_triggers_smaaash_critical_hit_with_amplified_damage(self) -> None:
         player = self.catalog.create_player_state()
@@ -312,6 +393,7 @@ class TestCourageAndSafeEccentricStatus(unittest.TestCase):
             advantage="player_advantage",
             rng=rng_normal,
         )
+        _advance_to_player_turn(session_normal)
         session_normal.player_attack()
         normal_damage = enemy_normal.max_hp - enemy_normal.hp
 
@@ -325,12 +407,14 @@ class TestCourageAndSafeEccentricStatus(unittest.TestCase):
             advantage="player_advantage",
             rng=rng_crit,
         )
+        _advance_to_player_turn(session_crit)
         crit_logs = session_crit.player_attack()
         crit_damage = enemy_crit.max_hp - enemy_crit.hp
 
         self.assertTrue(session_crit.last_smash)
         self.assertGreater(crit_damage, normal_damage)
         self.assertTrue(any("SMAAAASH!!" in line for line in crit_logs))
+        self.assertTrue(any(ev.kind == "crit" for ev in session_crit.visual_events))
 
     def test_eccentric_status_lowers_accuracy_never_locks_turn_and_is_curable(self) -> None:
         player = self.catalog.create_player_state()
@@ -359,13 +443,16 @@ class TestCourageAndSafeEccentricStatus(unittest.TestCase):
             advantage="player_advantage",
             rng=rng,
         )
+        _advance_to_player_turn(session)
         hp_before = player.target_hp
         miss_logs = session.player_attack()
         self.assertTrue(session.last_action_accepted)
         self.assertEqual(player.target_hp, hp_before, "Eccentric status must never cause self-harm.")
         self.assertTrue(any("errou" in line.lower() or "vertigem" in line.lower() for line in miss_logs))
+        self.assertTrue(any(ev.kind == "miss" for ev in session.visual_events))
 
         # Cure via Tônico de Lucidez
+        _advance_to_player_turn(session)
         session.player_use_item(0)
         self.assertIsNone(player.status)
         self.assertFalse(is_movement_inverted(player))
@@ -399,11 +486,13 @@ class TestContactAdvantageItemsAndDrops(unittest.TestCase):
             advantage="player_advantage",
             rng=_FixedSequenceRng(floats=[0.1, 0.99]),
         )
+        _advance_to_player_turn(s_adv)
         s_adv.player_attack()
+        _advance_to_player_turn(s_adv)
         self.assertEqual(p_adv.target_hp, p_adv.max_hp)
         self.assertLess(e_adv.hp, e_adv.max_hp)
 
-        # Enemy advantage: enemy strikes immediately on combat start
+        # Enemy advantage: enemy strikes after intro beat before player gets first turn
         p_ambush = self.catalog.create_player_state()
         e_ambush = _make_enemy(self.catalog, "espectro_espelho")
         s_ambush = CombatSession(
@@ -413,6 +502,7 @@ class TestContactAdvantageItemsAndDrops(unittest.TestCase):
             advantage="enemy_advantage",
             rng=_FixedSequenceRng(floats=[0.99], choice_index=1),
         )
+        _advance_to_player_turn(s_ambush)
         self.assertLess(p_ambush.target_hp, p_ambush.max_hp)
         self.assertEqual(s_ambush.status, "ongoing")
 
@@ -431,13 +521,14 @@ class TestContactAdvantageItemsAndDrops(unittest.TestCase):
         self.assertEqual(len(player.backpack), 2)
 
         # Burst item deals damage in combat and finishes low-HP enemy
-        enemy = _make_enemy(self.catalog, "eco_errante", hp_override=34)
+        enemy = _make_enemy(self.catalog, "eco_errante", hp_override=24)
         session = CombatSession(
             player=player,
             enemy=enemy,
             items_catalog=self.catalog.items,
             rng=_FixedSequenceRng(floats=[0.01], choice_index=0),
         )
+        _advance_to_player_turn(session)
         session.player_use_item(0)
         self.assertEqual(session.status, "victory")
         self.assertIn(session.dropped_item_id, enemy.drop_pool)
@@ -461,7 +552,9 @@ class TestContactAdvantageItemsAndDrops(unittest.TestCase):
             items_catalog=self.catalog.items,
             rng=_FixedSequenceRng(floats=[0.99], choice_index=0),
         )
+        _advance_to_player_turn(s_normal)
         s_normal.player_attack()
+        _advance_to_player_turn(s_normal)
         dmg_normal = player_normal.max_hp - player_normal.target_hp
 
         player_guard = self.catalog.create_player_state()
@@ -472,7 +565,9 @@ class TestContactAdvantageItemsAndDrops(unittest.TestCase):
             items_catalog=self.catalog.items,
             rng=_FixedSequenceRng(floats=[0.99], choice_index=0),
         )
+        _advance_to_player_turn(s_guard)
         s_guard.player_defend()
+        _advance_to_player_turn(s_guard)
         dmg_guard = player_guard.max_hp - player_guard.target_hp
         self.assertLess(dmg_guard, dmg_normal)
 
@@ -484,6 +579,7 @@ class TestContactAdvantageItemsAndDrops(unittest.TestCase):
             items_catalog=self.catalog.items,
             rng=_FixedSequenceRng(floats=[0.0]),
         )
+        _advance_to_player_turn(s_boss)
         s_boss.player_flee()
         self.assertFalse(s_boss.last_action_accepted)
         self.assertEqual(s_boss.status, "ongoing")
@@ -496,6 +592,7 @@ class TestContactAdvantageItemsAndDrops(unittest.TestCase):
             items_catalog=self.catalog.items,
             rng=_FixedSequenceRng(floats=[0.1]),
         )
+        _advance_to_player_turn(s_flee)
         s_flee.player_flee()
         self.assertEqual(s_flee.status, "fled")
 

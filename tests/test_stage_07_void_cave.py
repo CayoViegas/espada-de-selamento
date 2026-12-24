@@ -11,6 +11,7 @@ from src.entities.lobby.lobby_pedestal import create_default_pedestals
 from src.entities.stage_07_void_cave.stage_07_models import ECCENTRIC_STATUS_ID
 from src.scenes.stage_07_void_cave.stage_07_hud import (
     BATTLE_HUD_TOP_Y,
+    draw_odometer,
     get_battle_layout,
 )
 from src.scenes.stage_07_void_cave.stage_07_scene import Stage07VoidCave
@@ -113,13 +114,19 @@ class TestStage07BattleLayoutAndHud(unittest.TestCase):
         self.assertGreaterEqual(viewport_ratio, 0.68)
         self.assertLessEqual(viewport_ratio, 0.72)
 
-        # Enemy art centered in upper-middle viewport; protagonist back sprite in lower-middle foreground
+        # Enemy art centered in upper-middle viewport; compact odometer near enemy head
         enemy_rect = layout["enemy_art"]
+        enemy_odo_rect = layout["enemy_odometer_rect"]
         player_rect = layout["player_back"]
         viewport = layout["viewport"]
 
         self.assertTrue(viewport.contains(enemy_rect))
+        self.assertTrue(viewport.contains(enemy_odo_rect))
         self.assertTrue(viewport.contains(player_rect))
+        self.assertLessEqual(enemy_odo_rect.width, 96)
+        self.assertLessEqual(enemy_odo_rect.height, 26)
+        self.assertLessEqual(enemy_odo_rect.bottom, enemy_rect.top + 12)
+        self.assertLessEqual(abs(enemy_odo_rect.centerx - enemy_rect.centerx), 20)
         self.assertLess(enemy_rect.centery, player_rect.centery)
         self.assertLessEqual(player_rect.bottom, BATTLE_HUD_TOP_Y)
 
@@ -130,9 +137,11 @@ class TestStage07BattleLayoutAndHud(unittest.TestCase):
         self.assertTrue(layout["hud_bar"].contains(status_rect))
         self.assertLess(cmd_rect.right, status_rect.left)
 
-    def test_combat_draw_never_renders_hud_text_or_panels_above_battle_hud_top_y(self) -> None:
+    def test_combat_draw_keeps_upper_viewport_free_except_enemy_head_odometer_and_vfx(self) -> None:
         stage, _, _, _ = _make_stage(seed=10)
         surface = make_surface()
+        layout = get_battle_layout(INTERNAL_WIDTH, INTERNAL_HEIGHT)
+        enemy_odo_rect = layout["enemy_odometer_rect"]
 
         stage.exploration.transition_to_room("sala_3_abismo_invertido", 120.0, 180.0)
         enemy = stage.exploration.current_enemies[0]
@@ -140,15 +149,17 @@ class TestStage07BattleLayoutAndHud(unittest.TestCase):
         stage.player.target_hp = 50
         stage.player.displayed_hp = 88.0
         stage.start_combat(enemy, advantage="player_advantage")
+        assert stage.combat is not None
+        stage.combat.skip_feedback_phase()
 
-        text_calls: list[tuple[str, int]] = []
+        text_calls: list[tuple[str, int, int]] = []
         panel_tops: list[int] = []
 
         orig_draw_text = TextRenderer.draw_text
         orig_draw_panel = TextRenderer.draw_panel
 
         def spy_draw_text(surf, text, x, y, *args, **kwargs):
-            text_calls.append((str(text), int(y)))
+            text_calls.append((str(text), int(x), int(y)))
             return orig_draw_text(surf, text, x, y, *args, **kwargs)
 
         def spy_draw_panel(surf, rect, *args, **kwargs):
@@ -163,12 +174,16 @@ class TestStage07BattleLayoutAndHud(unittest.TestCase):
 
         self.assertGreater(len(text_calls), 0)
         self.assertGreater(len(panel_tops), 0)
-        for txt, y in text_calls:
-            self.assertGreaterEqual(
-                y,
-                BATTLE_HUD_TOP_Y,
-                f"Battle text '{txt}' rendered at y={y} above BATTLE_HUD_TOP_Y={BATTLE_HUD_TOP_Y}",
-            )
+        allowed_odo_box = enemy_odo_rect.inflate(16, 16)
+        active_vfx_texts = {ev.text for ev in stage.combat.visual_events}
+        for txt, x, y in text_calls:
+            if y < BATTLE_HUD_TOP_Y:
+                in_enemy_odo = allowed_odo_box.collidepoint(x, y)
+                is_ephemeral_vfx = txt in active_vfx_texts
+                self.assertTrue(
+                    in_enemy_odo or is_ephemeral_vfx,
+                    f"Unexpected upper-viewport text '{txt}' at ({x}, {y})",
+                )
         for top in panel_tops:
             self.assertGreaterEqual(
                 top,
@@ -176,11 +191,143 @@ class TestStage07BattleLayoutAndHud(unittest.TestCase):
                 f"Battle panel rendered at top={top} above BATTLE_HUD_TOP_Y={BATTLE_HUD_TOP_Y}",
             )
 
-        rendered_joined = " | ".join(txt for txt, _ in text_calls)
+        rendered_bottom = " | ".join(txt for txt, _, y in text_calls if y >= BATTLE_HUD_TOP_Y)
         for cmd_label in ("Atacar", "Prece", "Mochila", "Defender", "Fugir"):
-            self.assertIn(cmd_label, rendered_joined)
-        self.assertIn("Coragem", rendered_joined)
-        self.assertIn("VERTIGEM", rendered_joined.upper())
+            self.assertIn(cmd_label, rendered_bottom)
+        self.assertIn("Coragem", rendered_bottom)
+        self.assertIn("VERTIGEM", rendered_bottom.upper())
+        self.assertIn("SUA VEZ", rendered_bottom.upper())
+        self.assertTrue(
+            "PERIGO" in rendered_bottom.upper() or "ROLANDO" in rendered_bottom.upper(),
+            f"Expected rolling HP danger alert in bottom HUD, got: {rendered_bottom}",
+        )
+
+    def test_draw_odometer_and_mortal_danger_alert_and_stepped_combat_phases(self) -> None:
+        stage, _, _, inp = _make_stage(seed=7)
+        surface = make_surface()
+
+        # Reusable mechanical odometer renders integer and fractional rolling values cleanly
+        for val in (120.0, 99.6, 19.3, 0.0):
+            draw_odometer(surface, pygame.Rect(10, 10, 88, 20), val)
+
+        stage.exploration.transition_to_room("sala_3_abismo_invertido", 120.0, 180.0)
+        enemy = stage.exploration.current_enemies[0]
+        stage.start_combat(enemy, advantage="neutral")
+        assert stage.combat is not None
+
+        # Intro phase locks menu and pauses player HP drain
+        self.assertEqual(stage.combat.phase, "intro")
+        self.assertFalse(stage.combat.can_player_act)
+        stage.player.target_hp = 0
+        stage.player.displayed_hp = 40.0
+        stage.update(0.2)
+        self.assertEqual(stage.player.displayed_hp, 40.0)
+
+        # Confirm key fast-forwards intro into player_turn without executing a menu action
+        _tap_key(stage, inp, pygame.K_e, dt=0.0)
+        self.assertEqual(stage.combat.phase, "player_turn")
+        self.assertTrue(stage.combat.can_player_act)
+
+        # During player_turn, HP rolls down and mortal danger alert is shown in bottom HUD
+        stage.update(0.5)
+        self.assertLess(stage.player.displayed_hp, 40.0)
+        self.assertGreater(stage.player.displayed_hp, 35.0)
+
+        rendered: list[str] = []
+        orig_draw_text = TextRenderer.draw_text
+
+        def spy_draw_text(surf, text, x, y, *args, **kwargs):
+            rendered.append(str(text))
+            return orig_draw_text(surf, text, x, y, *args, **kwargs)
+
+        with patch.object(TextRenderer, "draw_text", side_effect=spy_draw_text):
+            stage.draw(surface)
+        joined = " | ".join(rendered).upper()
+        self.assertIn("PERIGO! CURE-SE!", joined)
+        self.assertIn("SUA VEZ", joined)
+
+        # Attack enters player_feedback (locked, pauses HP drain) and emits floating VFX
+        stage.player.target_hp = 30
+        stage.player.displayed_hp = 35.0
+        _tap_key(stage, inp, pygame.K_e, dt=0.0)
+        self.assertEqual(stage.combat.phase, "player_feedback")
+        self.assertGreater(len(stage.combat.visual_events), 0)
+        stage.update(0.2)
+        self.assertEqual(stage.player.displayed_hp, 35.0)
+        stage.draw(surface)
+
+        # Confirm key advances player_feedback -> enemy_feedback (still paused)
+        _tap_key(stage, inp, pygame.K_e, dt=0.0)
+        self.assertEqual(stage.combat.phase, "enemy_feedback")
+        hp_before_enemy_wait = stage.player.displayed_hp
+        stage.update(0.2)
+        self.assertEqual(stage.player.displayed_hp, hp_before_enemy_wait)
+        stage.draw(surface)
+
+        # Confirm key advances enemy_feedback -> player_turn
+        _tap_key(stage, inp, pygame.K_e, dt=0.0)
+        self.assertEqual(stage.combat.phase, "player_turn")
+
+    def test_overworld_persona_strike_triggers_advantage_neutral_and_enemy_touch_ambush(self) -> None:
+        stage, _, _, inp = _make_stage(seed=33)
+        surface = make_surface()
+
+        # Verify overworld hint shows [Espaço/J] Golpe
+        hud_texts: list[str] = []
+        orig_draw_text = TextRenderer.draw_text
+
+        def spy_draw_text(surf, text, x, y, *args, **kwargs):
+            hud_texts.append(str(text))
+            return orig_draw_text(surf, text, x, y, *args, **kwargs)
+
+        with patch.object(TextRenderer, "draw_text", side_effect=spy_draw_text):
+            stage.draw(surface)
+        self.assertTrue(any("Golpe" in t for t in hud_texts))
+
+        # 1. Strike from behind enemy -> player_advantage
+        stage.exploration.transition_to_room("sala_3_abismo_invertido", 120.0, 180.0)
+        enemy = stage.exploration.current_enemies[0]
+        enemy.facing_x, enemy.facing_y = 1.0, 0.0
+        stage.exploration.player_x = enemy.x - 24.0
+        stage.exploration.player_y = enemy.y
+        stage.exploration.player_facing = (1.0, 0.0)
+
+        stage.handle_event(key_down(pygame.K_SPACE))
+        self.assertEqual(stage.mode, stage.MODE_COMBAT)
+        assert stage.combat is not None
+        self.assertEqual(stage.combat.advantage, "player_advantage")
+
+        # 2. Strike from front of enemy -> neutral
+        stage.reset_stage()
+        stage.exploration.transition_to_room("sala_3_abismo_invertido", 120.0, 180.0)
+        enemy = stage.exploration.current_enemies[0]
+        enemy.facing_x, enemy.facing_y = 1.0, 0.0
+        stage.exploration.player_x = enemy.x + 24.0
+        stage.exploration.player_y = enemy.y
+        stage.exploration.player_facing = (-1.0, 0.0)
+
+        stage.handle_event(key_down(pygame.K_j))
+        self.assertEqual(stage.mode, stage.MODE_COMBAT)
+        assert stage.combat is not None
+        self.assertEqual(stage.combat.advantage, "neutral")
+
+        # 3. Strike in open space activates sword arc and draws cleanly
+        stage.reset_stage()
+        stage.handle_event(key_down(pygame.K_SPACE))
+        self.assertEqual(stage.mode, stage.MODE_EXPLORE)
+        self.assertTrue(stage.exploration.is_striking)
+        stage.draw(surface)
+
+        # 4. Enemy touching player first -> enemy_advantage
+        stage.reset_stage()
+        stage.exploration.transition_to_room("sala_3_abismo_invertido", 120.0, 180.0)
+        enemy = stage.exploration.current_enemies[0]
+        stage.exploration.player_x = enemy.x
+        stage.exploration.player_y = enemy.y
+        stage.update(0.05)
+        self.assertEqual(stage.mode, stage.MODE_COMBAT)
+        assert stage.combat is not None
+        self.assertEqual(stage.combat.advantage, "enemy_advantage")
 
     def test_combat_backpack_submenu_displays_selected_item_description_inside_bottom_bar(self) -> None:
         stage, _, _, inp = _make_stage(seed=12)
@@ -189,6 +336,8 @@ class TestStage07BattleLayoutAndHud(unittest.TestCase):
         stage.exploration.transition_to_room("sala_2_galeria_ecos", 120.0, 180.0)
         enemy = stage.exploration.current_enemies[0]
         stage.start_combat(enemy)
+        assert stage.combat is not None
+        stage.combat.skip_feedback_phase()
 
         # Navigate to "Mochila" (index 2) and open it
         _tap_key(stage, inp, pygame.K_DOWN)
@@ -197,19 +346,17 @@ class TestStage07BattleLayoutAndHud(unittest.TestCase):
         self.assertEqual(stage.combat_submenu, "item")
 
         first_item = stage.catalog.items[stage.player.backpack[0]]
-        text_calls: list[tuple[str, int]] = []
+        text_calls: list[tuple[str, int, int]] = []
         orig_draw_text = TextRenderer.draw_text
 
         def spy_draw_text(surf, text, x, y, *args, **kwargs):
-            text_calls.append((str(text), int(y)))
+            text_calls.append((str(text), int(x), int(y)))
             return orig_draw_text(surf, text, x, y, *args, **kwargs)
 
         with patch.object(TextRenderer, "draw_text", side_effect=spy_draw_text):
             stage.draw(surface)
 
-        for txt, y in text_calls:
-            self.assertGreaterEqual(y, BATTLE_HUD_TOP_Y)
-        joined = " ".join(txt for txt, _ in text_calls)
+        joined = " ".join(txt for txt, _, y in text_calls if y >= BATTLE_HUD_TOP_Y)
         self.assertIn(first_item.name, joined)
         self.assertIn(first_item.description[:24], joined)
 
@@ -321,6 +468,8 @@ class TestStage07ExplorationBackpackInscriptionAndBossClimax(unittest.TestCase):
         stage.exploration.transition_to_room("sala_3_abismo_invertido", 120.0, 180.0)
         enemy = stage.exploration.current_enemies[0]
         stage.start_combat(enemy)
+        assert stage.combat is not None
+        stage.combat.skip_feedback_phase()
 
         # Fatal pending damage: target_hp = 0, displayed_hp = 20 -> NOT defeated yet
         stage.player.target_hp = 0
@@ -329,8 +478,8 @@ class TestStage07ExplorationBackpackInscriptionAndBossClimax(unittest.TestCase):
         self.assertEqual(stage.mode, stage.MODE_COMBAT)
         self.assertGreater(stage.player.displayed_hp, 0.0)
 
-        # Let rolling counter reach 0 -> MODE_DEFEAT
-        for _ in range(40):
+        # Let solo-calibrated rolling counter reach 0 -> MODE_DEFEAT
+        for _ in range(60):
             stage.update(0.1)
             if stage.mode == stage.MODE_DEFEAT:
                 break
@@ -359,12 +508,16 @@ class TestStage07ExplorationBackpackInscriptionAndBossClimax(unittest.TestCase):
         self.assertEqual(stage.mode, stage.MODE_COMBAT)
         stage.draw(surface)
 
-        # Use Prece (index 1) repeatedly until boss is sealed
+        # Use Prece (index 1) repeatedly until boss is sealed (advancing feedback beats)
         stage.combat_action_index = 1
+        assert stage.combat is not None
+        stage.combat.skip_feedback_phase()
         for _ in range(boss.prece_stages_required):
             stage.player.target_hp = stage.player.max_hp
             stage.player.displayed_hp = float(stage.player.max_hp)
-            _tap_key(stage, inp, pygame.K_e)
+            _tap_key(stage, inp, pygame.K_e, dt=0.0)
+            while stage.mode == stage.MODE_COMBAT and stage.combat is not None and not stage.combat.can_player_act:
+                _tap_key(stage, inp, pygame.K_e, dt=0.0)
 
         self.assertEqual(stage.mode, stage.MODE_EXPLORE)
         self.assertFalse(boss.alive)

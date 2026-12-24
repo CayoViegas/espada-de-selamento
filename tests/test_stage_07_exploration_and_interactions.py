@@ -261,21 +261,124 @@ class TestStage07ExplorationAndInteractions(unittest.TestCase):
         self.assertEqual(claimed[0].kind, "seal_claimed")
         self.assertTrue(self.exploration.seal_claimed)
 
-    def test_visible_enemies_patrol_and_chase_within_aggro_radius(self) -> None:
+    def test_visible_enemies_patrol_and_only_chase_inside_frontal_vision_cone(self) -> None:
         self.exploration.transition_to_room("sala_2_galeria_ecos", 60.0, 260.0)
         enemy = self.exploration.current_enemies[0]
-        # Far from player -> enemy patrols toward its next patrol point
-        start_pos = (enemy.x, enemy.y)
-        self.exploration.update(0.5, 0.0, 0.0, self.player)
-        self.assertNotEqual((enemy.x, enemy.y), start_pos)
+        enemy.x = 310.0
+        enemy.y = 135.0
+        enemy.facing_x = 1.0
+        enemy.facing_y = 0.0
+        enemy.patrol_points = [(310.0, 135.0), (470.0, 135.0)]
+        enemy.patrol_index = 1
 
-        # Move player within aggro_radius -> enemy chases player
-        self.exploration.player_x = enemy.x - 60.0
-        self.exploration.player_y = enemy.y
-        dist_before = abs(enemy.x - self.exploration.player_x)
+        # Far from player -> enemy patrols along patrol points
+        start_pos = (enemy.x, enemy.y)
         self.exploration.update(0.3, 0.0, 0.0, self.player)
-        dist_after = abs(enemy.x - self.exploration.player_x)
+        self.assertGreater(enemy.x, start_pos[0])
+        self.assertGreater(enemy.facing_x, 0.5)
+
+        # Place player BEHIND the enemy within aggro_radius -> enemy must NOT snap-face or chase!
+        self.exploration.player_x = enemy.x - 55.0
+        self.exploration.player_y = enemy.y
+        self.exploration.update(0.3, 0.0, 0.0, self.player)
+        self.assertGreater(
+            enemy.facing_x,
+            0.5,
+            "Enemy must not instantly snap-face a player standing behind it.",
+        )
+        self.assertFalse(enemy.alerted)
+
+        # Place player IN FRONT of enemy within aggro_radius -> alerts after delay and chases
+        self.exploration.player_x = enemy.x + 65.0
+        self.exploration.player_y = enemy.y
+        dist_before = abs(self.exploration.player_x - enemy.x)
+        for _ in range(10):
+            self.exploration.update(0.1, 0.0, 0.0, self.player)
+        self.assertTrue(enemy.alerted)
+        dist_after = abs(self.exploration.player_x - enemy.x)
         self.assertLess(dist_after, dist_before)
+
+    def test_persona_sword_strike_advantage_front_side_back_and_enemy_body_contact(self) -> None:
+        # 1. Strike from BACK -> player_advantage
+        exp = Stage07Exploration(self.catalog, rng=_FixedSequenceRng(floats=[0.95]))
+        exp.transition_to_room("sala_3_abismo_invertido", 100.0, 180.0)
+        enemy = exp.current_enemies[0]
+        enemy.x = 300.0
+        enemy.y = 180.0
+        enemy.facing_x = 1.0
+        enemy.facing_y = 0.0
+        exp.player_x = 276.0
+        exp.player_y = 180.0
+        exp.player_facing = (1.0, 0.0)
+
+        events = exp.trigger_player_strike(self.player)
+        combat_ev = next((e for e in events if e.kind == "combat_triggered"), None)
+        self.assertIsNotNone(combat_ev)
+        self.assertEqual(combat_ev.advantage, "player_advantage")
+        self.assertTrue(exp.is_striking)
+
+        # 2. Strike from SIDE (flank) -> player_advantage
+        exp2 = Stage07Exploration(self.catalog, rng=_FixedSequenceRng(floats=[0.95]))
+        exp2.transition_to_room("sala_3_abismo_invertido", 100.0, 180.0)
+        enemy2 = exp2.current_enemies[0]
+        enemy2.x = 300.0
+        enemy2.y = 180.0
+        enemy2.facing_x = 1.0
+        enemy2.facing_y = 0.0
+        exp2.player_x = 300.0
+        exp2.player_y = 156.0
+        exp2.player_facing = (0.0, 1.0)
+
+        events2 = exp2.trigger_player_strike(self.player)
+        combat_ev2 = next((e for e in events2 if e.kind == "combat_triggered"), None)
+        self.assertIsNotNone(combat_ev2)
+        self.assertEqual(combat_ev2.advantage, "player_advantage")
+
+        # 3. Strike from FRONT -> neutral
+        exp3 = Stage07Exploration(self.catalog, rng=_FixedSequenceRng(floats=[0.95]))
+        exp3.transition_to_room("sala_3_abismo_invertido", 100.0, 180.0)
+        enemy3 = exp3.current_enemies[0]
+        enemy3.x = 300.0
+        enemy3.y = 180.0
+        enemy3.facing_x = 1.0
+        enemy3.facing_y = 0.0
+        exp3.player_x = 324.0
+        exp3.player_y = 180.0
+        exp3.player_facing = (-1.0, 0.0)
+
+        events3 = exp3.trigger_player_strike(self.player)
+        combat_ev3 = next((e for e in events3 if e.kind == "combat_triggered"), None)
+        self.assertIsNotNone(combat_ev3)
+        self.assertEqual(combat_ev3.advantage, "neutral")
+
+        # 4. Enemy touches player first (no strike) -> enemy_advantage
+        exp4 = Stage07Exploration(self.catalog, rng=_FixedSequenceRng(floats=[0.95]))
+        exp4.transition_to_room("sala_3_abismo_invertido", 100.0, 180.0)
+        enemy4 = exp4.current_enemies[0]
+        enemy4.x = 300.0
+        enemy4.y = 180.0
+        enemy4.facing_x = 1.0
+        enemy4.facing_y = 0.0
+        exp4.player_x = 315.0
+        exp4.player_y = 180.0
+        exp4.player_facing = (-1.0, 0.0)
+
+        events4 = exp4.update(0.05, 0.0, 0.0, self.player)
+        combat_ev4 = next((e for e in events4 if e.kind == "combat_triggered"), None)
+        self.assertIsNotNone(combat_ev4)
+        self.assertEqual(combat_ev4.advantage, "enemy_advantage")
+
+        # 5. Easy enemy struck by player still rolls probabilistic Auto-Win (< 100%)
+        exp5 = Stage07Exploration(self.catalog, rng=_FixedSequenceRng(floats=[0.10, 0.99]))
+        exp5.transition_to_room("sala_2_galeria_ecos", 100.0, 180.0)
+        easy = exp5.current_enemies[0]
+        exp5.player_x = easy.x - 24.0
+        exp5.player_y = easy.y
+        exp5.player_facing = (1.0, 0.0)
+
+        events5 = exp5.trigger_player_strike(self.player)
+        self.assertTrue(any(e.kind == "auto_win" for e in events5))
+        self.assertFalse(easy.alive)
 
 
 if __name__ == "__main__":

@@ -70,6 +70,34 @@ def _normalize(vx: float, vy: float, default: tuple[float, float] = (1.0, 0.0)) 
     return vx / mag, vy / mag
 
 
+def _rotate_facing_toward(
+    fx: float, fy: float, tx: float, ty: float, max_angle: float
+) -> tuple[float, float]:
+    """Rotates unit vector (fx, fy) toward (tx, ty) by at most max_angle radians."""
+    cur_angle = math.atan2(fy, fx)
+    tgt_angle = math.atan2(ty, tx)
+    diff = (tgt_angle - cur_angle + math.pi) % (2.0 * math.pi) - math.pi
+    if abs(diff) <= max_angle:
+        return tx, ty
+    new_angle = cur_angle + (max_angle if diff > 0.0 else -max_angle)
+    return math.cos(new_angle), math.sin(new_angle)
+
+
+def determine_strike_advantage(
+    player_x: float,
+    player_y: float,
+    enemy: EnemyState,
+    front_cone_cos: float = 0.45,
+) -> str:
+    """Persona-style strike initiative: side/back -> player_advantage; front -> neutral."""
+    ex, ey = _normalize(player_x - enemy.x, player_y - enemy.y, default=(0.0, 1.0))
+    efx, efy = _normalize(enemy.facing_x, enemy.facing_y, default=(0.0, 1.0))
+    enemy_dot = ex * efx + ey * efy
+    if enemy_dot >= front_cone_cos:
+        return "neutral"
+    return "player_advantage"
+
+
 def determine_contact_advantage(
     player_x: float,
     player_y: float,
@@ -99,6 +127,11 @@ class Stage07Exploration:
     BASE_PLAYER_SPEED: float = 125.0
     INTERACT_RADIUS: float = 42.0
     STATUS_DISSIPATION_SECONDS: float = 12.0
+    STRIKE_DURATION: float = 0.18
+    STRIKE_COOLDOWN: float = 0.38
+    STRIKE_RANGE: float = 34.0
+    STRIKE_HALF_CONE_COS: float = 0.35
+    ENEMY_ALERT_DELAY: float = 0.35
 
     def __init__(
         self,
@@ -111,6 +144,9 @@ class Stage07Exploration:
         self.player_x: float = 96.0
         self.player_y: float = 180.0
         self.player_facing: tuple[float, float] = (1.0, 0.0)
+        self.strike_timer: float = 0.0
+        self.strike_cooldown: float = 0.0
+        self.strike_facing: tuple[float, float] = (1.0, 0.0)
         self.seal_claimed: bool = False
         self.pending_item_offer: PendingItemOffer | None = None
 
@@ -129,6 +165,9 @@ class Stage07Exploration:
         self.player_x = float(spawn[0])
         self.player_y = float(spawn[1])
         self.player_facing = (1.0, 0.0)
+        self.strike_timer = 0.0
+        self.strike_cooldown = 0.0
+        self.strike_facing = (1.0, 0.0)
         self.seal_claimed = False
         self.pending_item_offer = None
         self._status_dissipation_timer = 0.0
@@ -164,6 +203,59 @@ class Stage07Exploration:
     def current_inscriptions(self) -> list[CaveInscription]:
         return self.inscriptions_by_room.get(self.current_room_id, [])
 
+    @property
+    def is_striking(self) -> bool:
+        return self.strike_timer > 0.0
+
+    def trigger_player_strike(self, player: PlayerState) -> list[ExplorationEvent]:
+        """Performs a short Persona-style overworld sword arc in front of the player."""
+        if self.strike_cooldown > 0.0 or self.strike_timer > 0.0:
+            return []
+
+        self.strike_timer = self.STRIKE_DURATION
+        self.strike_cooldown = self.STRIKE_COOLDOWN
+        self.strike_facing = _normalize(
+            self.player_facing[0], self.player_facing[1], default=(1.0, 0.0)
+        )
+        events = [
+            ExplorationEvent(
+                kind="player_strike",
+                room_id=self.current_room_id,
+            )
+        ]
+        events.extend(self._check_strike_hits(player))
+        return events
+
+    def _is_enemy_in_strike_arc(self, enemy: EnemyState) -> bool:
+        dx = enemy.x - self.player_x
+        dy = enemy.y - self.player_y
+        dist = math.hypot(dx, dy)
+        if dist > self.STRIKE_RANGE + self.ENEMY_RADIUS:
+            return False
+        if dist <= self.ENEMY_RADIUS:
+            return True
+        nx, ny = dx / dist, dy / dist
+        sfx, sfy = self.strike_facing
+        return (nx * sfx + ny * sfy) >= self.STRIKE_HALF_CONE_COS
+
+    def _check_strike_hits(self, player: PlayerState) -> list[ExplorationEvent]:
+        events: list[ExplorationEvent] = []
+        for enemy in self.current_enemies:
+            if not enemy.alive:
+                continue
+            if self._is_enemy_in_strike_arc(enemy):
+                advantage = determine_strike_advantage(
+                    self.player_x, self.player_y, enemy
+                )
+                events.extend(
+                    self._resolve_enemy_encounter(
+                        enemy, player, advantage=advantage, from_strike=True
+                    )
+                )
+                if any(e.kind == "combat_triggered" for e in events):
+                    return events
+        return events
+
     def transition_to_room(
         self, room_id: str, spawn_x: float, spawn_y: float
     ) -> ExplorationEvent:
@@ -173,6 +265,7 @@ class Stage07Exploration:
         self.current_room_id = room_id
         self.player_x = float(spawn_x)
         self.player_y = float(spawn_y)
+        self.strike_timer = 0.0
         room = self.catalog.rooms[room_id]
         return ExplorationEvent(
             kind="room_changed",
@@ -493,13 +586,13 @@ class Stage07Exploration:
 
         return events
 
-    def _resolve_enemy_contact(
-        self, enemy: EnemyState, player: PlayerState
+    def _resolve_enemy_encounter(
+        self,
+        enemy: EnemyState,
+        player: PlayerState,
+        advantage: str,
+        from_strike: bool = False,
     ) -> list[ExplorationEvent]:
-        advantage = determine_contact_advantage(
-            self.player_x, self.player_y, self.player_facing, enemy
-        )
-
         # Probabilistic (< 100%) Auto-Win for 'easy' enemies ONLY
         if (
             enemy.tier == "easy"
@@ -523,9 +616,11 @@ class Stage07Exploration:
             return events
 
         if advantage == "player_advantage":
-            msg = f"Vantagem! Você surpreendeu {enemy.name} pelas costas!"
+            msg = f"Vantagem! Seu golpe surpreendeu {enemy.name}!"
         elif advantage == "enemy_advantage":
-            msg = f"Emboscada! {enemy.name} atingiu você pelas costas!"
+            msg = f"Desvantagem! {enemy.name} atacou você primeiro!"
+        elif from_strike:
+            msg = f"Golpe frontal! {enemy.name} entra em combate!"
         else:
             msg = f"{enemy.name} bloqueia o caminho!"
 
@@ -538,6 +633,14 @@ class Stage07Exploration:
                 message=msg,
             )
         ]
+
+    def _resolve_enemy_contact(
+        self, enemy: EnemyState, player: PlayerState
+    ) -> list[ExplorationEvent]:
+        # AC-12: Enemy touching player first (without player strike hitting first) -> enemy_advantage
+        return self._resolve_enemy_encounter(
+            enemy, player, advantage="enemy_advantage", from_strike=False
+        )
 
     def _update_enemies(
         self, dt: float, room: RoomData, player: PlayerState
@@ -554,22 +657,55 @@ class Stage07Exploration:
                     return events
                 continue
 
-            if dist_to_player <= enemy.aggro_radius:
-                self._step_enemy_toward(
-                    enemy, self.player_x, self.player_y, enemy.speed, dt, room
+            to_px, to_py = _normalize(
+                self.player_x - enemy.x, self.player_y - enemy.y, default=(0.0, 1.0)
+            )
+            efx, efy = _normalize(enemy.facing_x, enemy.facing_y, default=(0.0, 1.0))
+            in_vision_cone = (
+                dist_to_player <= enemy.aggro_radius
+                and (to_px * efx + to_py * efy) >= enemy.vision_cone_cos
+            )
+
+            if enemy.alerted:
+                if dist_to_player > enemy.aggro_radius * 1.35:
+                    enemy.alerted = False
+                    enemy.alert_timer = 0.0
+                else:
+                    nfx, nfy = _rotate_facing_toward(
+                        efx, efy, to_px, to_py, enemy.turn_rate * dt
+                    )
+                    enemy.facing_x, enemy.facing_y = nfx, nfy
+                    step = min(dist_to_player, enemy.speed * dt)
+                    enemy.x, enemy.y = self._move_with_collision(
+                        enemy.x,
+                        enemy.y,
+                        nfx * step,
+                        nfy * step,
+                        self.ENEMY_RADIUS,
+                        room,
+                    )
+            elif in_vision_cone:
+                enemy.alert_timer += dt
+                nfx, nfy = _rotate_facing_toward(
+                    efx, efy, to_px, to_py, enemy.turn_rate * 0.5 * dt
                 )
-            elif enemy.patrol_points:
-                tx, ty = enemy.patrol_points[enemy.patrol_index]
-                if _distance(enemy.x, enemy.y, tx, ty) <= 6.0 and len(enemy.patrol_points) > 1:
-                    enemy.patrol_index = (enemy.patrol_index + 1) % len(
-                        enemy.patrol_points
-                    )
+                enemy.facing_x, enemy.facing_y = nfx, nfy
+                if enemy.alert_timer >= self.ENEMY_ALERT_DELAY:
+                    enemy.alerted = True
+            else:
+                enemy.alert_timer = max(0.0, enemy.alert_timer - dt * 1.5)
+                if enemy.patrol_points:
                     tx, ty = enemy.patrol_points[enemy.patrol_index]
-                self._step_enemy_toward(enemy, tx, ty, enemy.speed * 0.65, dt, room)
-                if _distance(enemy.x, enemy.y, tx, ty) <= 6.0:
-                    enemy.patrol_index = (enemy.patrol_index + 1) % len(
-                        enemy.patrol_points
-                    )
+                    if _distance(enemy.x, enemy.y, tx, ty) <= 6.0 and len(enemy.patrol_points) > 1:
+                        enemy.patrol_index = (enemy.patrol_index + 1) % len(
+                            enemy.patrol_points
+                        )
+                        tx, ty = enemy.patrol_points[enemy.patrol_index]
+                    self._step_enemy_toward(enemy, tx, ty, enemy.speed * 0.65, dt, room)
+                    if _distance(enemy.x, enemy.y, tx, ty) <= 6.0:
+                        enemy.patrol_index = (enemy.patrol_index + 1) % len(
+                            enemy.patrol_points
+                        )
 
             if (
                 _distance(enemy.x, enemy.y, self.player_x, self.player_y)
@@ -588,12 +724,17 @@ class Stage07Exploration:
         move_y: float,
         player: PlayerState,
     ) -> list[ExplorationEvent]:
-        """Advances player movement (inverted under Vertigem), room exits, hazards, and enemies."""
+        """Advances player movement (inverted under Vertigem), strike arc, exits, hazards, and enemies."""
         if dt <= 0.0:
             return []
 
         events: list[ExplorationEvent] = []
         room = self.current_room
+
+        if self.strike_cooldown > 0.0:
+            self.strike_cooldown = max(0.0, self.strike_cooldown - dt)
+        if self.strike_timer > 0.0:
+            self.strike_timer = max(0.0, self.strike_timer - dt)
 
         eff_x, eff_y = (-move_x, -move_y) if is_movement_inverted(player) else (move_x, move_y)
         mag = math.hypot(eff_x, eff_y)
@@ -627,5 +768,10 @@ class Stage07Exploration:
                 return events
 
         events.extend(self._update_hazards(dt, room, player))
+        if self.strike_timer > 0.0:
+            strike_events = self._check_strike_hits(player)
+            events.extend(strike_events)
+            if any(e.kind == "combat_triggered" for e in strike_events):
+                return events
         events.extend(self._update_enemies(dt, room, player))
         return events

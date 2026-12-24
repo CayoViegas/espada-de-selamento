@@ -23,3 +23,15 @@
 
 ## User Verification Note
 - Interactive desktop playtest (`.\venv\Scripts\python.exe main.py`) is left to the user to evaluate visual feel, rolling HP pacing, and Fear & Hunger-inspired battle composition in a live window.
+
+## Revision 2 Completion Evidence (2026-12-24)
+- `task-005-04-rebalance-combat-cadence-and-persona-strike` (`Complete`) → QA: `tooling/agent-harness/qa/qa-task-005-04-rebalance-combat-cadence-and-persona-strike.md` (**PASS**, 32 tests)
+- `task-005-05-odometers-combat-feedback-and-strike-ui` (`Complete`) → QA: `tooling/agent-harness/qa/qa-task-005-05-odometers-combat-feedback-and-strike-ui.md` (**PASS**, 12 targeted / 208 full suite)
+- Revision 2 Final Audit (`audit-spec-005-stage-07-earthbound-rework.md`): **PASS** — `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 208 tests in 1.178s`, `OK`.
+
+### Revision 2 Subagent Spawn Log
+- `task-coder` (Task 4): `dea100e8-2748-4664-96bc-c977e2f5d893`
+- `qa-reviewer` (Task 4): `f117b685-75da-46b8-808b-fa76131f3b82`
+- `task-coder` (Task 5): `7d2ea87b-41fd-41fa-9968-ee00b39ab44c`
+- `qa-reviewer` (Task 5): `d92ff34d-b7f9-4934-afe6-7b6937c676e6`
+- `spec-auditor` (Revision 2 Audit): `1c6b4771-8ace-4af6-bf6a-c5a369021c3e`

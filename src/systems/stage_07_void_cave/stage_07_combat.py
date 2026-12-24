@@ -5,6 +5,7 @@ import random
 from src.entities.stage_07_void_cave.stage_07_models import (
     ECCENTRIC_STATUS_ID,
     ECCENTRIC_STATUS_NAME,
+    CombatVisualEvent,
     EnemyAttackData,
     EnemyState,
     ItemData,
@@ -22,8 +23,14 @@ from src.systems.stage_07_void_cave.stage_07_survival import (
     use_backpack_item,
 )
 
-DEFAULT_ROLLING_HP_RATE = 12.0
+DEFAULT_ROLLING_HP_RATE = 4.5
 DEFAULT_ROLLING_HEAL_RATE = 55.0
+DEFAULT_ENEMY_ROLLING_HP_RATE = 40.0
+INTRO_PHASE_DURATION = 0.55
+PLAYER_FEEDBACK_DURATION = 0.85
+ENEMY_FEEDBACK_DURATION = 0.90
+HIT_FLASH_DURATION = 0.24
+HIT_SHAKE_DURATION = 0.28
 BASE_FLEE_CHANCE = 0.72
 EASY_FLEE_CHANCE = 0.90
 ECCENTRIC_COMBAT_DURATION_TURNS = 3
@@ -39,7 +46,7 @@ def roll_enemy_drop(enemy: EnemyState, rng: random.Random) -> str | None:
 
 
 class CombatSession:
-    """Solo turn-based battle with real-time Rolling HP, Prece, Courage, and safe status."""
+    """Solo turn-based battle with stepped cadence, safe Rolling HP, Prece, and Courage."""
 
     def __init__(
         self,
@@ -50,6 +57,7 @@ class CombatSession:
         advantage: str = "neutral",
         rolling_hp_rate: float = DEFAULT_ROLLING_HP_RATE,
         rolling_heal_rate: float = DEFAULT_ROLLING_HEAL_RATE,
+        enemy_rolling_hp_rate: float = DEFAULT_ENEMY_ROLLING_HP_RATE,
         rng: random.Random | None = None,
     ) -> None:
         self.player = player
@@ -59,9 +67,12 @@ class CombatSession:
         self.advantage = advantage
         self.rolling_hp_rate = max(1.0, float(rolling_hp_rate))
         self.rolling_heal_rate = max(1.0, float(rolling_heal_rate))
+        self.enemy_rolling_hp_rate = max(1.0, float(enemy_rolling_hp_rate))
         self.rng = rng if rng is not None else random.Random()
 
         self.status: str = "ongoing"
+        self.phase: str = "intro"
+        self.phase_timer: float = INTRO_PHASE_DURATION
         self.turn_number: int = 1
         self.guarding: bool = False
         self.last_action_accepted: bool = True
@@ -69,7 +80,16 @@ class CombatSession:
         self.last_guts_survived: bool = False
         self.last_prece_stage: int = 0
         self.dropped_item_id: str | None = None
+        self.enemy_displayed_hp: float = float(enemy.hp)
+
+        self.visual_events: list[CombatVisualEvent] = []
+        self.enemy_hit_flash: float = 0.0
+        self.enemy_shake_timer: float = 0.0
+        self.player_hit_flash: float = 0.0
+        self.player_shake_timer: float = 0.0
+
         self._player_free_first_turn: bool = advantage == "player_advantage"
+        self._pending_enemy_turn: bool = advantage == "enemy_advantage"
         self._eccentric_turns_remaining: int = (
             ECCENTRIC_COMBAT_DURATION_TURNS
             if player.status == ECCENTRIC_STATUS_ID
@@ -79,29 +99,58 @@ class CombatSession:
         self.combat_log: list[str] = []
         if advantage == "player_advantage":
             self._append_log(
-                f"Vantagem! Você surpreendeu {enemy.name} pelas costas e age primeiro!"
+                f"Vantagem! Você surpreendeu {enemy.name} e age primeiro!"
             )
+            self._emit_visual("center", "VANTAGEM!", "info", ttl=0.9)
         elif advantage == "enemy_advantage":
             self._append_log(
-                f"Emboscada! {enemy.name} surpreendeu você e ataca primeiro!"
+                f"Desvantagem! {enemy.name} atacou primeiro!"
             )
+            self._emit_visual("center", "EMBOSCADA!", "status", ttl=0.9)
         else:
             self._append_log(f"{enemy.name} surge diante da Espada de Selamento!")
 
         if enemy.is_boss and self.prece_data.boss_intro_message:
             self._append_log(self.prece_data.boss_intro_message)
 
-        if advantage == "enemy_advantage":
-            self._append_log(*self._resolve_enemy_turn())
-
     @property
     def latest_message(self) -> str:
         return self.combat_log[-1] if self.combat_log else ""
+
+    @property
+    def can_player_act(self) -> bool:
+        return self.status == "ongoing" and self.phase == "player_turn"
+
+    @property
+    def is_player_hp_rolling(self) -> bool:
+        return self.player.displayed_hp > float(self.player.target_hp) + 0.05
+
+    @property
+    def is_player_in_mortal_danger(self) -> bool:
+        if not self.is_player_hp_rolling:
+            return False
+        pending_drop = self.player.displayed_hp - float(self.player.target_hp)
+        return (
+            self.player.target_hp <= 0
+            or self.player.target_hp <= int(self.player.max_hp * 0.25)
+            or pending_drop >= 20.0
+        )
+
+    @property
+    def is_enemy_hp_rolling(self) -> bool:
+        return abs(self.enemy_displayed_hp - float(self.enemy.hp)) > 0.05
 
     def get_command_labels(self) -> list[str]:
         """Returns the bottom-left vertical command list with editable Prece label."""
         prece_label = self.prece_data.command_label or self.player.narrative_command_label
         return ["Atacar", prece_label, "Mochila", "Defender", "Fugir"]
+
+    def _emit_visual(
+        self, target: str, text: str, kind: str = "damage", ttl: float = 1.05
+    ) -> None:
+        self.visual_events.append(
+            CombatVisualEvent(target=target, text=text, kind=kind, ttl=ttl, max_ttl=ttl)
+        )
 
     def _append_log(self, *messages: str) -> list[str]:
         added = [msg for msg in messages if msg]
@@ -109,7 +158,7 @@ class CombatSession:
         return added
 
     def _ensure_actionable(self) -> bool:
-        if self.status != "ongoing":
+        if not self.can_player_act:
             self.last_action_accepted = False
             return False
         self.last_action_accepted = True
@@ -129,6 +178,10 @@ class CombatSession:
         self.enemy.alive = False
         self.enemy.hp = 0
         self.status = "victory"
+        self.phase = "victory"
+        self.phase_timer = 0.0
+        self._pending_enemy_turn = False
+        self.guarding = False
         self._freeze_hp_roll_safely()
         self.dropped_item_id = roll_enemy_drop(self.enemy, self.rng)
         if self.dropped_item_id is not None:
@@ -149,33 +202,100 @@ class CombatSession:
             logs.append(f"{self.enemy.name} foi derrotado!")
             return self._on_victory(logs)
 
+        self.phase = "player_feedback"
+        self.phase_timer = PLAYER_FEEDBACK_DURATION
+
         if self._player_free_first_turn:
             self._player_free_first_turn = False
+            self._pending_enemy_turn = False
             self.turn_number += 1
             logs.append(f"{self.enemy.name} ainda está surpreso e perde a reação!")
             return self._append_log(*logs)
 
-        logs.extend(self._resolve_enemy_turn())
+        self._pending_enemy_turn = True
         return self._append_log(*logs)
 
+    def skip_feedback_phase(self) -> list[str]:
+        """Fast-forwards the current non-terminal feedback or intro beat."""
+        if self.status != "ongoing" or self.phase not in (
+            "intro",
+            "player_feedback",
+            "enemy_feedback",
+        ):
+            return []
+        return self.update(max(0.001, self.phase_timer + 0.001))
+
+    def _update_visual_timers(self, dt: float) -> None:
+        if self.enemy_hit_flash > 0.0:
+            self.enemy_hit_flash = max(0.0, self.enemy_hit_flash - dt)
+        if self.enemy_shake_timer > 0.0:
+            self.enemy_shake_timer = max(0.0, self.enemy_shake_timer - dt)
+        if self.player_hit_flash > 0.0:
+            self.player_hit_flash = max(0.0, self.player_hit_flash - dt)
+        if self.player_shake_timer > 0.0:
+            self.player_shake_timer = max(0.0, self.player_shake_timer - dt)
+
+        alive_events: list[CombatVisualEvent] = []
+        for ev in self.visual_events:
+            ev.ttl -= dt
+            if ev.ttl > 0.0:
+                alive_events.append(ev)
+        self.visual_events = alive_events
+
+        enemy_target = float(self.enemy.hp)
+        if self.enemy_displayed_hp > enemy_target:
+            self.enemy_displayed_hp = max(
+                enemy_target,
+                self.enemy_displayed_hp - self.enemy_rolling_hp_rate * dt,
+            )
+        elif self.enemy_displayed_hp < enemy_target:
+            self.enemy_displayed_hp = min(
+                enemy_target,
+                self.enemy_displayed_hp + self.enemy_rolling_hp_rate * dt,
+            )
+
     def update(self, dt: float) -> list[str]:
-        """Advances the real-time Rolling HP odometer; defeat occurs ONLY at displayed_hp <= 0."""
-        if dt <= 0.0 or self.status != "ongoing":
+        """Advances stepped phases, enemy odometer, visual FX, and safe Rolling HP."""
+        if dt <= 0.0:
             return []
 
+        self._update_visual_timers(dt)
+        if self.status != "ongoing":
+            return []
+
+        # Upward healing roll is always responsive regardless of feedback phase
         target = float(self.player.target_hp)
-        if self.player.displayed_hp > target:
-            self.player.displayed_hp = max(
-                target, self.player.displayed_hp - self.rolling_hp_rate * dt
-            )
-        elif self.player.displayed_hp < target:
+        if self.player.displayed_hp < target:
             self.player.displayed_hp = min(
                 target, self.player.displayed_hp + self.rolling_heal_rate * dt
+            )
+
+        # Stepped feedback / intro beats: NEVER drain player HP while locked out of menu (AC-05)
+        if self.phase in ("intro", "player_feedback", "enemy_feedback"):
+            self.phase_timer -= dt
+            if self.phase_timer <= 0.0:
+                if self.phase in ("intro", "player_feedback") and self._pending_enemy_turn:
+                    self._pending_enemy_turn = False
+                    enemy_logs = self._resolve_enemy_turn()
+                    self.phase = "enemy_feedback"
+                    self.phase_timer = ENEMY_FEEDBACK_DURATION
+                    return self._append_log(*enemy_logs)
+                self.phase = "player_turn"
+                self.phase_timer = 0.0
+                self.guarding = False
+            return []
+
+        # Active player_turn: NOW downward Rolling HP drains at the solo-calibrated rate
+        if self.phase == "player_turn" and self.player.displayed_hp > target:
+            self.player.displayed_hp = max(
+                target, self.player.displayed_hp - self.rolling_hp_rate * dt
             )
 
         if self.player.displayed_hp <= 0.0:
             self.player.displayed_hp = 0.0
             self.status = "defeat"
+            self.phase = "defeat"
+            self.phase_timer = 0.0
             return self._append_log(
                 "O contador de HP chegou a zero! Você tombou na Caverna do Vazio..."
             )
@@ -189,6 +309,7 @@ class CombatSession:
         logs: list[str] = []
         hit_chance = get_combat_hit_chance(self.player)
         if self.rng.random() >= hit_chance:
+            self._emit_visual("enemy", "ERROU!", "miss")
             if self.player.status == ECCENTRIC_STATUS_ID:
                 logs.append(
                     f"A {ECCENTRIC_STATUS_NAME} desviou seu golpe — você errou {self.enemy.name}!"
@@ -210,16 +331,22 @@ class CombatSession:
         min_hp = 1 if self._boss_barrier_active() else 0
         dealt = self.enemy.take_damage(damage, min_hp=min_hp)
 
+        self.enemy_hit_flash = HIT_FLASH_DURATION
+        self.enemy_shake_timer = HIT_SHAKE_DURATION
         if self.last_smash:
+            self._emit_visual("enemy", "SMAAAASH!!", "crit", ttl=1.15)
+            self._emit_visual("enemy", f"-{dealt}", "crit", ttl=1.05)
             logs.append(
                 f"SMAAAASH!! Golpe crítico da Espada de Selamento causa {dealt} de dano em {self.enemy.name}!"
             )
         else:
+            self._emit_visual("enemy", f"-{dealt}", "damage")
             logs.append(
                 f"Você ataca {self.enemy.name} causando {dealt} de dano."
             )
 
         if self._boss_barrier_active() and self.enemy.hp <= 1:
+            self._emit_visual("enemy", "BARREIRA!", "info")
             barrier_msg = (
                 self.enemy.normal_attack_barrier_message
                 or f"A barreira de {self.enemy.name} permanece intacta! Use {self.prece_data.command_label} para selá-lo."
@@ -238,6 +365,14 @@ class CombatSession:
             self.enemy.prece_stages_completed += 1
             stage = self.enemy.prece_stages_completed
             self.last_prece_stage = stage
+            self.enemy_hit_flash = HIT_FLASH_DURATION
+            self.enemy_shake_timer = HIT_SHAKE_DURATION
+            self._emit_visual(
+                "enemy",
+                f"PRECE {stage}/{self.enemy.prece_stages_required}!",
+                "prece",
+                ttl=1.2,
+            )
 
             if stage - 1 < len(self.enemy.prece_messages):
                 stage_msg = self.enemy.prece_messages[stage - 1]
@@ -253,17 +388,17 @@ class CombatSession:
                     logs.append(self.prece_data.boss_victory_message)
                 return self._on_victory(logs)
 
-            # Crack barrier visibly without finishing before the final Prece stage
             stage_damage = max(
                 1, self.enemy.max_hp // max(1, self.enemy.prece_stages_required)
             )
             self.enemy.take_damage(stage_damage, min_hp=1)
             return self._after_player_action(logs)
 
-        # Normal battle: narrative resonance + modest steady recovery
         heal_amount = max(0, self.prece_data.normal_battle_heal_amount)
         if heal_amount > 0:
             apply_player_heal(self.player, heal_amount, snap_displayed=False)
+            self._emit_visual("player", f"+{heal_amount} HP", "heal")
+        self._emit_visual("player", self.prece_data.command_label.upper(), "prece")
 
         if self.prece_data.normal_battle_messages:
             idx = (self.turn_number - 1) % len(self.prece_data.normal_battle_messages)
@@ -288,11 +423,19 @@ class CombatSession:
             return self._append_log(message)
 
         logs = [message]
+        if item.hp_restore > 0:
+            self._emit_visual("player", f"+{item.hp_restore} HP", "heal")
+        if item.cures_status:
+            self._emit_visual("player", "LUCIDEZ!", "status")
         if item.burst_damage > 0:
             min_hp = 1 if self._boss_barrier_active() else 0
             dealt = self.enemy.take_damage(item.burst_damage, min_hp=min_hp)
+            self.enemy_hit_flash = HIT_FLASH_DURATION
+            self.enemy_shake_timer = HIT_SHAKE_DURATION
+            self._emit_visual("enemy", f"-{dealt}", "damage")
             logs.append(f"{item.name} explode causando {dealt} de dano em {self.enemy.name}!")
             if self._boss_barrier_active() and self.enemy.hp <= 1:
+                self._emit_visual("enemy", "BARREIRA!", "info")
                 barrier_msg = (
                     self.enemy.normal_attack_barrier_message
                     or f"A barreira de {self.enemy.name} resiste! Use {self.prece_data.command_label}."
@@ -302,14 +445,13 @@ class CombatSession:
         return self._after_player_action(logs)
 
     def player_defend(self) -> list[str]:
-        """Raises defensive guard, halving incoming damage for the turn."""
+        """Raises defensive guard, halving incoming damage for the upcoming enemy turn."""
         if not self._ensure_actionable():
             return []
         self.guarding = True
+        self._emit_visual("player", "DEFESA!", "info")
         logs = ["Você ergue a Espada de Selamento em defesa (dano reduzido pela metade)."]
-        result = self._after_player_action(logs)
-        self.guarding = False
-        return result
+        return self._after_player_action(logs)
 
     def player_flee(self) -> list[str]:
         """Attempts to flee from non-boss encounters."""
@@ -325,8 +467,11 @@ class CombatSession:
         if self.rng.random() < flee_chance:
             self._freeze_hp_roll_safely()
             self.status = "fled"
+            self.phase = "fled"
+            self.phase_timer = 0.0
             return self._append_log("Você recuou estrategicamente pelo corredor da caverna.")
 
+        self._emit_visual("player", "SEM FUGA!", "miss")
         logs = ["A tentativa de fuga falhou!"]
         return self._after_player_action(logs)
 
@@ -358,6 +503,9 @@ class CombatSession:
                 self.last_guts_survived = True
 
         self.player.target_hp = max(0, new_target)
+        self.player_hit_flash = HIT_FLASH_DURATION
+        self.player_shake_timer = HIT_SHAKE_DURATION
+        self._emit_visual("player", f"-{damage}", "damage")
 
         guard_note = " (reduzido pela defesa)" if self.guarding else ""
         if attack.message:
@@ -366,6 +514,7 @@ class CombatSession:
             logs.append(f"{self.enemy.name} usa {attack.name} (-{damage} HP{guard_note}).")
 
         if self.last_guts_survived:
+            self._emit_visual("player", "1 HP!", "guts", ttl=1.2)
             logs.append(
                 "CORAGEM! Você resistiu ao golpe mortal na força de vontade e ficou com 1 HP!"
             )
@@ -379,6 +528,7 @@ class CombatSession:
             status_msg = inflict_eccentric_status(self.player, attack.inflicts_status)
             self._eccentric_turns_remaining = ECCENTRIC_COMBAT_DURATION_TURNS
             if status_msg:
+                self._emit_visual("player", "VERTIGEM!", "status")
                 logs.append(status_msg)
         elif self.player.status == ECCENTRIC_STATUS_ID:
             self._eccentric_turns_remaining -= 1
@@ -386,5 +536,6 @@ class CombatSession:
                 cure_eccentric_status(self.player)
                 logs.append(f"A {ECCENTRIC_STATUS_NAME} se dissipa naturalmente.")
 
+        self.guarding = False
         self.turn_number += 1
         return logs

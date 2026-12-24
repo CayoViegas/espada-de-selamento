@@ -103,6 +103,10 @@ class EnemyState:
     battle_sprite_key: str = ""
     patrol_points: list[tuple[float, float]] = field(default_factory=list)
     patrol_index: int = 0
+    vision_cone_cos: float = 0.35
+    turn_rate: float = 3.2
+    alert_timer: float = 0.0
+    alerted: bool = False
     prece_stages_required: int = 0
     prece_stages_completed: int = 0
     prece_messages: list[str] = field(default_factory=list)
@@ -121,6 +125,17 @@ class EnemyState:
 
     def is_defeated(self) -> bool:
         return not self.alive or self.hp <= 0
+
+
+@dataclass
+class CombatVisualEvent:
+    """Transient combat feedback popup (floating damage, SMAAAASH!!, ERROU!, 1 HP!, etc.)."""
+
+    target: str  # "enemy" | "player" | "center"
+    text: str
+    kind: str = "damage"  # "damage" | "crit" | "heal" | "miss" | "guts" | "prece" | "status" | "info"
+    ttl: float = 1.05
+    max_ttl: float = 1.05
 
 
 @dataclass
@@ -328,7 +343,7 @@ class Stage07Catalog:
     backpack_capacity: int = DEFAULT_BACKPACK_CAPACITY
     player_max_hp: int = 120
     player_base_courage: int = 12
-    rolling_hp_rate: float = 12.0
+    rolling_hp_rate: float = 4.5
     starting_items: tuple[str, ...] = ()
 
     def create_enemy_state(self, spawn: RoomEnemySpawn, room_id: str) -> EnemyState:

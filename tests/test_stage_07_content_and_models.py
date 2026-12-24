@@ -35,7 +35,8 @@ class TestStage07ContentAndModels(unittest.TestCase):
         )
         self.assertEqual(catalog.backpack_capacity, 6)
         self.assertEqual(catalog.narrative.prece.command_label, "Prece")
-        self.assertGreater(catalog.rolling_hp_rate, 0.0)
+        self.assertGreaterEqual(catalog.rolling_hp_rate, 4.0)
+        self.assertLessEqual(catalog.rolling_hp_rate, 6.0)
         self.assertTrue(catalog.media.sprites)
         self.assertTrue(catalog.media.battle_sprites)
         self.assertTrue(catalog.media.tiles)
@@ -141,6 +142,21 @@ class TestStage07ContentAndModels(unittest.TestCase):
                         atk.inflicts_status,
                         {"stun", "paralysis", "paralisia", "freeze"},
                     )
+
+                # AC-11a: Solo-balanced HP & damage envelopes per tier
+                max_atk = max(atk.damage for atk in enemy.attacks)
+                if enemy.tier == "easy":
+                    self.assertLessEqual(enemy.max_hp, 30)
+                    self.assertLessEqual(max_atk, 12)
+                elif enemy.tier == "medium":
+                    self.assertLessEqual(enemy.max_hp, 55)
+                    self.assertLessEqual(max_atk, 18)
+                elif enemy.tier == "hard":
+                    self.assertLessEqual(enemy.max_hp, 80)
+                    self.assertLessEqual(max_atk, 24)
+                elif enemy.tier == "boss":
+                    self.assertLessEqual(enemy.max_hp, 115)
+                    self.assertLessEqual(max_atk, 26)
 
     def test_items_cover_all_four_categories_with_portuguese_descriptions(self):
         from src.systems.stage_07_void_cave.stage_07_content_loader import (

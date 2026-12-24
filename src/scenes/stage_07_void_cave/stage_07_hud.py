@@ -50,13 +50,22 @@ def get_battle_layout(
     width: int = INTERNAL_WIDTH,
     height: int = INTERNAL_HEIGHT,
 ) -> dict[str, pygame.Rect]:
-    """Returns canonical battle rects keeping the upper ~70% viewport 100% HUD-free."""
+    """Returns canonical battle rects keeping the upper ~70% viewport HUD-free except enemy head odometer."""
     hud_top_y = int(round(height * 0.70))
     hud_h = height - hud_top_y
 
     enemy_w = min(180, int(width * 0.30))
-    enemy_h = min(140, int(hud_top_y * 0.56))
-    enemy_art = pygame.Rect((width - enemy_w) // 2, 18, enemy_w, enemy_h)
+    enemy_h = min(136, int(hud_top_y * 0.54))
+    enemy_art = pygame.Rect((width - enemy_w) // 2, 26, enemy_w, enemy_h)
+
+    odo_w = 74
+    odo_h = 20
+    enemy_odometer_rect = pygame.Rect(
+        enemy_art.centerx - odo_w // 2,
+        max(4, enemy_art.top - odo_h),
+        odo_w,
+        odo_h,
+    )
 
     player_w = min(84, int(width * 0.14))
     player_h = min(76, int(hud_top_y * 0.31))
@@ -77,11 +86,106 @@ def get_battle_layout(
     return {
         "viewport": pygame.Rect(0, 0, width, hud_top_y),
         "enemy_art": enemy_art,
+        "enemy_odometer_rect": enemy_odometer_rect,
         "player_back": player_back,
         "hud_bar": pygame.Rect(0, hud_top_y, width, hud_h),
         "command_panel": command_panel,
         "status_panel": status_panel,
     }
+
+
+def draw_odometer(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    displayed_value: float,
+    digits: int = 3,
+    label: str = "HP",
+    bg_color: tuple[int, int, int] = (14, 12, 24),
+    drum_color: tuple[int, int, int] = (8, 8, 14),
+    border_color: tuple[int, int, int] = HUD_BORDER,
+    digit_color: tuple[int, int, int] = COLOR_WHITE,
+    label_color: tuple[int, int, int] = COLOR_LIGHT_GRAY,
+    font_size: int = 15,
+) -> pygame.Rect:
+    """Renders an EarthBound-style mechanical rolling digit odometer with smooth drum scroll."""
+    pygame.draw.rect(surface, bg_color, rect, border_radius=2)
+    pygame.draw.rect(surface, border_color, rect, 1, border_radius=2)
+
+    inner_x = rect.left + 3
+    if label:
+        label_w = 20
+        TextRenderer.draw_text(
+            surface,
+            label,
+            inner_x + label_w // 2,
+            rect.centery,
+            size=max(11, font_size - 3),
+            color=label_color,
+            align="center",
+        )
+        inner_x += label_w + 2
+
+    max_val = float(10**digits - 1)
+    val = max(0.0, min(max_val, float(displayed_value)))
+    floor_v = int(math.floor(val))
+
+    gap = 2
+    avail_w = max(digits * 8, rect.right - 3 - inner_x)
+    drum_w = max(8, (avail_w - gap * (digits - 1)) // digits)
+    drum_h = max(10, rect.height - 4)
+    drum_y = rect.top + 2
+
+    old_clip = surface.get_clip()
+    for idx in range(digits):
+        power = 10 ** (digits - 1 - idx)
+        d_low = (floor_v // power) % 10
+        d_high = (d_low + 1) % 10
+        if power == 1:
+            roll_frac = val - floor_v
+        else:
+            rem = val % power
+            threshold = float(power - 1)
+            roll_frac = (rem - threshold) if rem > threshold else 0.0
+
+        slot = pygame.Rect(inner_x + idx * (drum_w + gap), drum_y, drum_w, drum_h)
+        pygame.draw.rect(surface, drum_color, slot, border_radius=1)
+        pygame.draw.line(
+            surface,
+            (38, 34, 54),
+            (slot.left + 1, slot.top + 1),
+            (slot.right - 2, slot.top + 1),
+            1,
+        )
+
+        clipped = slot.clip(old_clip) if old_clip.width > 0 and old_clip.height > 0 else slot
+        surface.set_clip(clipped)
+        low_y = slot.centery + int(round(roll_frac * drum_h))
+        TextRenderer.draw_text(
+            surface,
+            str(d_low),
+            slot.centerx,
+            low_y,
+            size=font_size,
+            color=digit_color,
+            align="center",
+            shadow=False,
+        )
+        if roll_frac > 0.01:
+            high_y = slot.centery - int(round((1.0 - roll_frac) * drum_h))
+            TextRenderer.draw_text(
+                surface,
+                str(d_high),
+                slot.centerx,
+                high_y,
+                size=font_size,
+                color=digit_color,
+                align="center",
+                shadow=False,
+            )
+        surface.set_clip(old_clip)
+        pygame.draw.rect(surface, (52, 42, 74), slot, 1, border_radius=1)
+
+    return rect
 
 
 def _wrap_text(text: str, max_chars: int) -> list[str]:
@@ -123,7 +227,8 @@ def draw_battle_hud(
     )
 
     # --- Left Panel: Vertical Command Menu ---
-    cmd_border = COLOR_GOLD if submenu == "action" else HUD_BORDER
+    can_act = combat.can_player_act
+    cmd_border = COLOR_GOLD if (submenu == "action" and can_act) else HUD_BORDER
     TextRenderer.draw_panel(
         surface, cmd_panel, bg_color=HUD_PANEL_BG, border_color=cmd_border, border_width=1
     )
@@ -131,7 +236,9 @@ def draw_battle_hud(
     for idx, label in enumerate(commands):
         selected = idx == action_index
         prefix = "▶ " if selected else "  "
-        if selected and submenu == "action":
+        if not can_act:
+            col = COLOR_LIGHT_GRAY if selected else COLOR_MID_GRAY
+        elif selected and submenu == "action":
             col = COLOR_GOLD
         elif selected and submenu == "item":
             col = COLOR_CYAN
@@ -147,19 +254,36 @@ def draw_battle_hud(
         )
 
     # --- Right Panel: Protagonist Status, Rolling HP Odometer & Message/Backpack ---
-    status_border = COLOR_CYAN if submenu == "item" else HUD_BORDER
+    player = combat.player
+    rolling_down = combat.is_player_hp_rolling
+    mortal_danger = combat.is_player_in_mortal_danger
+    rolling_up = player.displayed_hp < float(player.target_hp) - 0.05
+    pulse_fast = int(elapsed * 10.0) % 2 == 0
+
+    if mortal_danger:
+        status_border = COLOR_RED if pulse_fast else COLOR_GOLD
+        panel_bg = (42, 12, 18) if pulse_fast else (28, 12, 20)
+    elif rolling_down:
+        status_border = COLOR_ORANGE if pulse_fast else COLOR_GOLD
+        panel_bg = (34, 20, 16) if pulse_fast else HUD_PANEL_BG
+    elif submenu == "item":
+        status_border = COLOR_CYAN
+        panel_bg = HUD_PANEL_BG
+    else:
+        status_border = HUD_BORDER
+        panel_bg = HUD_PANEL_BG
+
     TextRenderer.draw_panel(
         surface,
         status_panel,
-        bg_color=HUD_PANEL_BG,
+        bg_color=panel_bg,
         border_color=status_border,
-        border_width=1,
+        border_width=2 if (mortal_danger or rolling_down) else 1,
     )
 
-    player = combat.player
     eff_courage = get_effective_courage(player, items_catalog)
 
-    # Header row: Protagonist name + Courage + eccentric status badge
+    # Header row: Protagonist name + Courage + eccentric status + Turn/Phase badge
     TextRenderer.draw_text(
         surface,
         player.name,
@@ -171,7 +295,7 @@ def draw_battle_hud(
     TextRenderer.draw_text(
         surface,
         f"Coragem: {eff_courage}",
-        status_panel.left + 190,
+        status_panel.left + 162,
         status_panel.top + 5,
         size=13,
         color=COLOR_CYAN,
@@ -181,55 +305,112 @@ def draw_battle_hud(
         TextRenderer.draw_text(
             surface,
             "[VERTIGEM]",
-            status_panel.right - 8,
+            status_panel.left + 244,
             status_panel.top + 5,
-            size=13,
+            size=12,
             color=pulse_col,
-            align="topright",
         )
 
-    # Rolling HP Counter (Odometer box + proportional HP bar)
-    displayed_int = max(0, int(math.ceil(player.displayed_hp)))
-    rolling_down = player.displayed_hp > player.target_hp + 0.25
-    rolling_up = player.displayed_hp < player.target_hp - 0.25
+    if combat.phase == "player_turn":
+        phase_text, phase_col = "SUA VEZ", COLOR_GREEN
+    elif combat.phase == "enemy_feedback":
+        phase_text, phase_col = "ATAQUE INIMIGO!", COLOR_RED
+    elif combat.phase == "player_feedback":
+        phase_text, phase_col = "AÇÃO...", COLOR_CYAN
+    else:
+        phase_text, phase_col = "INICIANDO...", COLOR_GOLD
 
-    if rolling_down:
-        flash = int(elapsed * 12.0) % 2 == 0
-        odo_bg = (92, 18, 28) if flash else (52, 14, 22)
-        odo_border = COLOR_RED if flash else COLOR_GOLD
-        odo_text_col = COLOR_GOLD if flash else COLOR_WHITE
-        bar_col = (245, 72, 72)
+    TextRenderer.draw_text(
+        surface,
+        phase_text,
+        status_panel.right - 8,
+        status_panel.top + 5,
+        size=12,
+        color=phase_col,
+        align="topright",
+    )
+
+    # Mechanical Rolling HP Odometer + proportional HP bar + danger alert
+    displayed_int = max(0, int(math.ceil(player.displayed_hp)))
+    if mortal_danger:
+        odo_bg = (96, 16, 24) if pulse_fast else (56, 12, 20)
+        odo_drum = (42, 8, 14) if pulse_fast else (22, 8, 14)
+        odo_border = COLOR_RED if pulse_fast else COLOR_GOLD
+        odo_digit_col = COLOR_GOLD if pulse_fast else COLOR_WHITE
+        bar_col = COLOR_RED
+    elif rolling_down:
+        odo_bg = (74, 38, 14) if pulse_fast else (44, 24, 16)
+        odo_drum = (28, 16, 10)
+        odo_border = COLOR_ORANGE if pulse_fast else COLOR_GOLD
+        odo_digit_col = COLOR_GOLD
+        bar_col = COLOR_ORANGE
     elif rolling_up:
-        odo_bg = (18, 62, 46)
+        odo_bg = (16, 56, 40)
+        odo_drum = (10, 32, 24)
         odo_border = COLOR_GREEN
-        odo_text_col = COLOR_GREEN
+        odo_digit_col = COLOR_GREEN
         bar_col = COLOR_GREEN
     else:
         odo_bg = (16, 14, 28)
+        odo_drum = (8, 8, 16)
         odo_border = HUD_BORDER
-        odo_text_col = COLOR_WHITE if displayed_int > player.max_hp * 0.25 else COLOR_RED
+        odo_digit_col = COLOR_WHITE if displayed_int > player.max_hp * 0.25 else COLOR_RED
         bar_col = COLOR_GREEN if displayed_int > player.max_hp * 0.35 else COLOR_ORANGE
 
-    odo_rect = pygame.Rect(status_panel.left + 8, status_panel.top + 22, 128, 18)
-    pygame.draw.rect(surface, odo_bg, odo_rect, border_radius=2)
-    pygame.draw.rect(surface, odo_border, odo_rect, 1, border_radius=2)
-    roll_tag = "▼" if rolling_down else ("▲" if rolling_up else "")
+    odo_rect = pygame.Rect(status_panel.left + 8, status_panel.top + 21, 86, 20)
+    draw_odometer(
+        surface,
+        odo_rect,
+        player.displayed_hp,
+        digits=3,
+        label="HP",
+        bg_color=odo_bg,
+        drum_color=odo_drum,
+        border_color=odo_border,
+        digit_color=odo_digit_col,
+        label_color=odo_digit_col if (mortal_danger or rolling_down) else COLOR_LIGHT_GRAY,
+        font_size=15,
+    )
     TextRenderer.draw_text(
         surface,
-        f"HP {displayed_int:03d}/{player.max_hp:03d}{roll_tag}",
-        odo_rect.centerx,
-        odo_rect.centery,
-        size=13,
-        color=odo_text_col,
-        align="center",
+        f"/{player.max_hp:03d}",
+        odo_rect.right + 3,
+        status_panel.top + 25,
+        size=12,
+        color=COLOR_LIGHT_GRAY,
     )
 
-    bar_rect = pygame.Rect(
-        odo_rect.right + 8,
-        status_panel.top + 25,
-        status_panel.right - odo_rect.right - 16,
-        12,
-    )
+    alert_reserve = 0
+    if mortal_danger:
+        alert_text = "PERIGO! CURE-SE!"
+        alert_col = COLOR_RED if pulse_fast else COLOR_GOLD
+        TextRenderer.draw_text(
+            surface,
+            alert_text,
+            status_panel.right - 8,
+            status_panel.top + 25,
+            size=12,
+            color=alert_col,
+            align="topright",
+        )
+        alert_reserve = 114
+    elif rolling_down:
+        alert_text = "ROLANDO!"
+        alert_col = COLOR_ORANGE if pulse_fast else COLOR_GOLD
+        TextRenderer.draw_text(
+            surface,
+            alert_text,
+            status_panel.right - 8,
+            status_panel.top + 25,
+            size=12,
+            color=alert_col,
+            align="topright",
+        )
+        alert_reserve = 68
+
+    bar_left = odo_rect.right + 36
+    bar_width = max(40, status_panel.right - bar_left - 10 - alert_reserve)
+    bar_rect = pygame.Rect(bar_left, status_panel.top + 25, bar_width, 12)
     pygame.draw.rect(surface, BAR_BG, bar_rect)
     disp_ratio = max(0.0, min(1.0, player.displayed_hp / max(1, player.max_hp)))
     fill_w = int(bar_rect.width * disp_ratio)
@@ -445,7 +626,7 @@ def draw_exploration_hud(
 
     TextRenderer.draw_text(
         surface,
-        "[WASD/Setas] Mover  [E] Interagir  [I/TAB] Mochila  [R] Reiniciar  [ESC] Lobby",
+        "[WASD/Setas] Mover  [Espaço/J] Golpe  [E] Interagir  [I] Mochila  [R] Reset  [ESC] Lobby",
         8,
         INTERNAL_HEIGHT - 19,
         size=12,

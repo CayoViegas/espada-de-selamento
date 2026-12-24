@@ -32,6 +32,8 @@ from src.systems.stage_07_void_cave.stage_07_media import Stage07MediaStore
 from src.systems.stage_07_void_cave.stage_07_survival import use_backpack_item
 
 CONFIRM_KEYS = (pygame.K_e, pygame.K_RETURN, pygame.K_SPACE)
+INTERACT_KEYS = (pygame.K_e, pygame.K_RETURN)
+STRIKE_KEYS = (pygame.K_SPACE, pygame.K_j, pygame.K_x, pygame.K_z)
 BACK_KEYS = (pygame.K_z, pygame.K_BACKSPACE)
 UP_KEYS = (pygame.K_UP, pygame.K_w)
 DOWN_KEYS = (pygame.K_DOWN, pygame.K_s)
@@ -212,8 +214,14 @@ class Stage07VoidCave(BaseStage):
             self.backpack_cursor = 0
             self.mode = self.MODE_BACKPACK
             return
-        if key in CONFIRM_KEYS:
+        if key in INTERACT_KEYS:
             events = self.exploration.interact(self.player)
+            self._handle_exploration_events(events)
+            return
+        if key in STRIKE_KEYS:
+            events = self.exploration.trigger_player_strike(self.player)
+            if any(ev.kind == "player_strike" for ev in events):
+                self.media.play_sfx("attack")
             self._handle_exploration_events(events)
 
     def _handle_inscription_key(self, key: int) -> None:
@@ -290,6 +298,12 @@ class Stage07VoidCave(BaseStage):
     def _handle_combat_key(self, key: int) -> None:
         if self.combat is None:
             self.mode = self.MODE_EXPLORE
+            return
+
+        if not self.combat.can_player_act:
+            if key in CONFIRM_KEYS:
+                self.combat.skip_feedback_phase()
+                self._check_combat_outcome()
             return
 
         if self.combat_submenu == "action":

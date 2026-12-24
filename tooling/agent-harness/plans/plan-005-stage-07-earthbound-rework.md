@@ -19,3 +19,12 @@
 ## Verification Strategy
 - Per task: independent `qa-reviewer` runs targeted `unittest` modules + inspects diffs against assigned ACs.
 - Final: independent `spec-auditor` runs full `unittest discover -s tests` (headless SDL) and verifies all ACs `AC-01`..`AC-24` and constraints (including `assets/.gitkeep` untouched).
+
+## Revision 2 Task Breakdown (2026-12-24 Playtest Refinements)
+
+4. **`task-005-04-rebalance-combat-cadence-and-persona-strike`** (`Todo`)
+   - **Scope:** Rebalance `data/stage_07_void_cave/enemies.json` & `rooms.json` (solo-fair HP/damage + slower `rolling_hp_rate`), update `stage_07_models.py`, `stage_07_combat.py` (enemy rolling HP, pause player rolling HP while locked in non-interactive beats, stepped player/enemy feedback phases & combat visual events), `stage_07_exploration.py` (fair enemy patrol vision cone & turn delay, Persona-style overworld sword strike with side/back=player_advantage, front=neutral, enemy-touch-first=enemy_advantage), and update unit tests (`test_stage_07_content_and_models.py`, `test_stage_07_combat_and_survival.py`, `test_stage_07_exploration_and_interactions.py`).
+   - **ACs:** AC-04, AC-05, AC-05a, AC-11a, AC-12, AC-22a (engine), AC-24 (systems).
+5. **`task-005-05-odometers-combat-feedback-and-strike-ui`** (`Todo`, depends on `task-005-04`)
+   - **Scope:** Update `stage_07_hud.py`, `stage_07_renderer.py`, `stage_07_scene.py`, and `tests/test_stage_07_void_cave.py`: mechanical rolling digit odometer for BOTH player HP (bottom panel with rolling danger alert) and enemy HP (compact box near enemy's head), hit flash/shake + floating damage/`SMAAAASH!!`/`ERROU!`/`1 HP!` popups, stepped combat pacing in scene, and overworld sword slash arc input/rendering.
+   - **ACs:** AC-04, AC-05a, AC-20, AC-20a, AC-22, AC-22a (UI/FX), AC-24 (full suite).

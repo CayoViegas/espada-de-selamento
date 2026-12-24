@@ -4,7 +4,7 @@
     "backpack_capacity": 6,
     "player_max_hp": 120,
     "player_base_courage": 12,
-    "rolling_hp_rate": 12.0,
+    "rolling_hp_rate": 4.5,
     "starting_items": ["pocao_brasa", "tonico_lucidez"]
   },
   "rooms": {

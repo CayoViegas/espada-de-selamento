@@ -5,8 +5,8 @@
       "description": "Fragmento fraco do Vazio que vagueia pela galeria. Frequentemente derrotado em vitória automática.",
       "tier": "easy",
       "is_boss": false,
-      "max_hp": 34,
-      "attack_power": 10,
+      "max_hp": 24,
+      "attack_power": 8,
       "defense": 1,
       "speed": 52.0,
       "aggro_radius": 95.0,
@@ -19,7 +19,7 @@
         {
           "id": "sopro_eco",
           "name": "Sopro do Eco",
-          "damage": 12,
+          "damage": 8,
           "message": "Eco Errante lança um sopro frio pela caverna!",
           "inflicts_status": null,
           "status_chance": 0.0
@@ -27,7 +27,7 @@
         {
           "id": "investida_leve",
           "name": "Investida Etérea",
-          "damage": 15,
+          "damage": 10,
           "message": "Eco Errante avança contra a Espada de Selamento!",
           "inflicts_status": null,
           "status_chance": 0.0
@@ -39,9 +39,9 @@
       "description": "Criatura rastejante das fendas iniciais. Frágil diante do portador da Espada de Selamento.",
       "tier": "easy",
       "is_boss": false,
-      "max_hp": 38,
-      "attack_power": 11,
-      "defense": 2,
+      "max_hp": 28,
+      "attack_power": 9,
+      "defense": 1,
       "speed": 48.0,
       "aggro_radius": 90.0,
       "auto_win_chance": 0.75,
@@ -53,7 +53,7 @@
         {
           "id": "mordida_vazio",
           "name": "Mordida Sombria",
-          "damage": 14,
+          "damage": 10,
           "message": "Larva do Vazio morde com presas de obsidiana!",
           "inflicts_status": null,
           "status_chance": 0.0
@@ -61,10 +61,10 @@
         {
           "id": "esporo_oscilante",
           "name": "Esporo Oscilante",
-          "damage": 10,
+          "damage": 8,
           "message": "Larva do Vazio libera esporos estranhos!",
           "inflicts_status": "vertigem_vazio",
-          "status_chance": 0.30
+          "status_chance": 0.25
         }
       ]
     },
@@ -73,11 +73,11 @@
       "description": "Aparição que distorce a percepção de direção com a Vertigem do Vazio.",
       "tier": "medium",
       "is_boss": false,
-      "max_hp": 72,
-      "attack_power": 18,
-      "defense": 3,
-      "speed": 64.0,
-      "aggro_radius": 115.0,
+      "max_hp": 44,
+      "attack_power": 14,
+      "defense": 2,
+      "speed": 60.0,
+      "aggro_radius": 110.0,
       "auto_win_chance": 0.0,
       "drop_chance": 0.22,
       "drop_pool": ["tonico_lucidez", "pocao_brasa", "cristal_faisca"],
@@ -87,15 +87,15 @@
         {
           "id": "reflexo_invertido",
           "name": "Reflexo Invertido",
-          "damage": 20,
+          "damage": 14,
           "message": "Espectro do Espelho distorce o espaço ao seu redor!",
           "inflicts_status": "vertigem_vazio",
-          "status_chance": 0.55
+          "status_chance": 0.45
         },
         {
           "id": "corte_espectral",
           "name": "Corte Espectral",
-          "damage": 26,
+          "damage": 16,
           "message": "Espectro do Espelho atravessa sua guarda com lâminas de eco!",
           "inflicts_status": null,
           "status_chance": 0.0
@@ -107,11 +107,11 @@
       "description": "Guardião silencioso do Abismo Invertido que testa o ritmo do contador rolante.",
       "tier": "medium",
       "is_boss": false,
-      "max_hp": 80,
-      "attack_power": 20,
-      "defense": 4,
-      "speed": 58.0,
-      "aggro_radius": 110.0,
+      "max_hp": 50,
+      "attack_power": 16,
+      "defense": 3,
+      "speed": 56.0,
+      "aggro_radius": 105.0,
       "auto_win_chance": 0.0,
       "drop_chance": 0.20,
       "drop_pool": ["elixir_selamento", "cristal_faisca"],
@@ -121,7 +121,7 @@
         {
           "id": "lanca_abissal",
           "name": "Lança Abissal",
-          "damage": 28,
+          "damage": 16,
           "message": "Sentinela da Fenda dispara uma lança de energia sombria!",
           "inflicts_status": null,
           "status_chance": 0.0
@@ -129,10 +129,10 @@
         {
           "id": "pulso_gravitacional",
           "name": "Pulso do Abismo",
-          "damage": 22,
+          "damage": 14,
           "message": "Sentinela da Fenda faz a caverna girar sob seus pés!",
           "inflicts_status": "vertigem_vazio",
-          "status_chance": 0.35
+          "status_chance": 0.30
         }
       ]
     },
@@ -141,11 +141,11 @@
       "description": "Ameaça pesada da Antecâmara do Selo. Seus golpes fazem o HP rolar rápido — use a mochila com sabedoria.",
       "tier": "hard",
       "is_boss": false,
-      "max_hp": 135,
-      "attack_power": 30,
-      "defense": 6,
-      "speed": 54.0,
-      "aggro_radius": 125.0,
+      "max_hp": 72,
+      "attack_power": 20,
+      "defense": 4,
+      "speed": 50.0,
+      "aggro_radius": 115.0,
       "auto_win_chance": 0.0,
       "drop_chance": 0.25,
       "drop_pool": ["elixir_selamento", "bomba_astral"],
@@ -155,7 +155,7 @@
         {
           "id": "martelo_vazio",
           "name": "Martelo do Vazio",
-          "damage": 44,
+          "damage": 22,
           "message": "Colosso do Vazio golpeia o chão com força esmagadora!",
           "inflicts_status": null,
           "status_chance": 0.0
@@ -163,10 +163,10 @@
         {
           "id": "rugido_abissal",
           "name": "Rugido Abissal",
-          "damage": 32,
+          "damage": 18,
           "message": "Colosso do Vazio ruge, invertendo seus sentidos!",
           "inflicts_status": "vertigem_vazio",
-          "status_chance": 0.45
+          "status_chance": 0.35
         }
       ]
     },
@@ -175,11 +175,11 @@
       "description": "Entidade antiga que guarda o 7º Selo Cósmico. Nenhuma lâmina sozinha atravessa sua barreira final.",
       "tier": "boss",
       "is_boss": true,
-      "max_hp": 210,
-      "attack_power": 34,
-      "defense": 6,
-      "speed": 40.0,
-      "aggro_radius": 135.0,
+      "max_hp": 105,
+      "attack_power": 23,
+      "defense": 4,
+      "speed": 38.0,
+      "aggro_radius": 120.0,
       "auto_win_chance": 0.0,
       "drop_chance": 0.0,
       "drop_pool": [],
@@ -196,7 +196,7 @@
         {
           "id": "colapso_estelar",
           "name": "Colapso do Vazio",
-          "damage": 48,
+          "damage": 23,
           "message": "Soberano do Vazio dobra o espaço ao redor de você!",
           "inflicts_status": null,
           "status_chance": 0.0
@@ -204,15 +204,15 @@
         {
           "id": "espiral_ecos",
           "name": "Espiral de Ecos",
-          "damage": 36,
+          "damage": 20,
           "message": "Soberano do Vazio sussurra ecos que embaralham sua percepção!",
           "inflicts_status": "vertigem_vazio",
-          "status_chance": 0.50
+          "status_chance": 0.40
         },
         {
           "id": "decreto_silencio",
           "name": "Decreto do Silêncio",
-          "damage": 56,
+          "damage": 25,
           "message": "Soberano do Vazio desfere um golpe devastador — o contador de HP dispara!",
           "inflicts_status": null,
           "status_chance": 0.0
