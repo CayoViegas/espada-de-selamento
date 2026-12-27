@@ -29,7 +29,7 @@ Quem descobre a passagem na fase 4 joga uma fase difícil e justa: cada tela ens
 ## Acceptance Criteria
 
 ### Acesso e progresso
-- **AC-01:** O portal da Secret 1 fica trancado até a passagem da fase 4 ser usada; depois, abre e leva à fase.
+- **AC-01:** O portal da Secret 1 fica trancado até a passagem da parede rachada da fase 4 ser usada; depois, abre e leva à fase. Não há outro acesso.
 - **AC-02:** `ESC` volta ao lobby. Entrar de novo recomeça da tela 1.
 - **AC-03:** Concluir a fase concede o selo da Secret 1 uma única vez. O total passa a 9, o contador do lobby mostra `/9` e o portal exibe a marca de concluído.
 
@@ -39,7 +39,7 @@ Quem descobre a passagem na fase 4 joga uma fase difícil e justa: cada tela ens
 - **AC-06:** Encostado numa parede no ar, o personagem pode deslizar (queda mais lenta) e pular para longe dela.
 - **AC-07:** O dash vai em 8 direções (sem direção, para a frente), vale uma vez no ar e recarrega ao tocar o chão.
 - **AC-08:** O pulo ainda funciona até pelo menos 0,08 s depois de sair da beirada, e um pulo apertado até pelo menos 0,08 s antes de pousar é executado.
-- **AC-09:** Ao raspar a cabeça numa quina por poucos pixels, o personagem desvia e o pulo continua.
+- **AC-09:** Ao bater a cabeça numa quina por até 4 px (coordenadas lógicas), o personagem desvia para o lado e o pulo continua.
 
 ### Morte e telas
 - **AC-10:** Tocar um perigo ou cair no abismo faz o personagem reaparecer no início da mesma tela em menos de 1 s, com a tela restaurada. Não há vidas nem game over.
@@ -56,7 +56,7 @@ Quem descobre a passagem na fase 4 joga uma fase difícil e justa: cada tela ens
 ### Leitura e clima
 - **AC-16:** O cenário é escuro, com luz em volta do personagem; perigos, plataformas, cristais e saídas continuam visíveis fora da luz.
 - **AC-17:** A aparência do personagem mostra se o dash está disponível. Dash, pouso e morte têm resposta visual.
-- **AC-18:** Ao concluir, a fase mostra o total de mortes da tentativa antes de voltar ao lobby.
+- **AC-18:** Ao concluir, uma tela mostra o total de mortes da tentativa (reinícios com `R` não contam) até o jogador confirmar; então volta ao lobby.
 - **AC-19:** Os textos são em português, sem `▯`, desenhados em 1280x720.
 
 ### Verificação
@@ -67,12 +67,13 @@ Quem descobre a passagem na fase 4 joga uma fase difícil e justa: cada tela ens
 
 - **[Confirmada pelo usuário]** Pulo variável, deslizar e pular na parede, dash em 8 direções e as tolerâncias; sem escalada com fôlego.
 - **[Confirmada pelo usuário]** 10 telas em três blocos, final de fuga sem chefe, cenário escuro, nono selo e contador de mortes.
-- **[Razoável]** A tela 10 é a fuga; os três blocos ocupam as telas 1 a 9.
-- **[Razoável]** O portal depende da passagem da fase 4. O progresso só existe enquanto o jogo está aberto, como no resto do projeto.
-- **[Razoável]** Teclas do AC-04. Os valores de física são ajustados até a verificação do usuário.
+- **[Confirmada pelo usuário]** A tela 10 é a fuga; os três blocos ocupam as telas 1 a 9.
+- **[Confirmada pelo usuário]** O acesso é só pela fase 4; sair da fase recomeça da tela 1; o progresso só existe enquanto o jogo está aberto.
+- **[Confirmada pelo usuário]** Teclas do AC-04.
+- **[Razoável]**  Os valores de física são ajustados até a verificação do usuário.
 - **[Razoável]** Personagem, telas e visual são originais, em formas geométricas do `pygame-ce`.
 - **[Razoável]** Testes que fixam o total de 8 selos são atualizados para 9.
-- **[Razoável]** Execução no nível Standard/Full.
+- **[Confirmada pelo usuário]** Execução no nível Full.
 
 ## Constraints
 
@@ -91,7 +92,7 @@ Quem descobre a passagem na fase 4 joga uma fase difícil e justa: cada tela ens
 
 - "Gostoso de jogar" não se prova por teste. Mitigação: AC-21, com ajustes antes da conclusão.
 - Telas impossíveis ou fáceis demais. Mitigação: AC-15 e a verificação do usuário.
-- Testar exige passar pela fase 4 a cada abertura do jogo. Mitigação: a verificação pode usar um comando de teste que já libere o portal.
+- Testar exige passar pela fase 4 a cada abertura do jogo. Aceito pelo usuário.
 
 ## Dependencies
 
