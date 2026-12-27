@@ -5,6 +5,7 @@ from src.core.constants import (
     COLOR_CYAN,
     COLOR_DARK_GRAY,
     COLOR_GOLD,
+    COLOR_GREEN,
     COLOR_MID_GRAY,
     COLOR_ORANGE,
     COLOR_PURPLE,
@@ -30,6 +31,7 @@ class Pedestal:
         y: int,
         color: tuple[int, int, int],
         is_ready: bool = True,
+        locked_text: str = "[Em Desenvolvimento - Futuro]",
     ):
         self.stage_id = stage_id
         self.title = title
@@ -38,6 +40,7 @@ class Pedestal:
         self.y = y
         self.color = color
         self.is_ready = is_ready
+        self.locked_text = locked_text
         self.pulse = 0.0
         self.rect = pygame.Rect(
             x - self.BASE_WIDTH // 2,
@@ -101,6 +104,6 @@ def create_default_pedestals() -> list[Pedestal]:
         Pedestal("stage_05", "Stage 5: Colina da Floresta", "Pong Boss Battle", 430, 95, COLOR_GOLD, True),
         Pedestal("stage_06", "Stage 6: Pináculo da Torre", "Tower Defense (Old One's Army)", 540, 95, COLOR_GOLD, True),
         Pedestal("stage_07", "Stage 7: Caverna do Vazio", "EarthBound Solo RPG", 180, 260, COLOR_RED, True),
-        Pedestal("secret_01", "Secret 1: Os Esgotos", "Celeste Precision Platformer", 320, 268, COLOR_MID_GRAY, False),
+        Pedestal("secret_01", "Secret 1: Os Esgotos", "Celeste Precision Platformer", 320, 268, COLOR_GREEN, False, "[Trancado]"),
         Pedestal("secret_03", "Secret 3: Interior da Torre", "Contra Boss Battle", 460, 260, COLOR_ORANGE, False),
     ]

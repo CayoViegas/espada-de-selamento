@@ -26,7 +26,7 @@ from src.systems.stage_07_void_cave.stage_07_media import Stage07MediaStore
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STAGE_IDS = (
     "lobby", "stage_01", "stage_02", "stage_03", "stage_04",
-    "stage_05", "stage_06", "stage_07", "secret_02",
+    "stage_05", "stage_06", "stage_07", "secret_01", "secret_02",
 )
 
 

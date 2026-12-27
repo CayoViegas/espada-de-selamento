@@ -47,6 +47,10 @@ class LobbyStage(BaseStage):
 
         # Demo portals list
         self.pedestals = create_default_pedestals()
+        # The Sewers open once the cracked wall of stage 4 has been used.
+        for pedestal in self.pedestals:
+            if pedestal.stage_id == "secret_01":
+                pedestal.is_ready = game_state.flags.get("secret_01_unlocked", False)
 
         # Atmospheric particles
         self.particles = ParticleEmitter()
@@ -97,6 +101,12 @@ class LobbyStage(BaseStage):
             self.player_x, self.player_y = 180.0, 222.0
             self.facing = (0, -1)
             if self.game_state.flags.get("stage_07_cleared", False):
+                self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
+        elif previous_stage_id == "secret_01":
+            self.player_x, self.player_y = 320.0, 230.0
+            self.facing = (0, 1)
+            if self.game_state.flags.get("secret_01_cleared", False):
                 self.particles.burst(self.player_x, self.player_y, count=22, color=COLOR_GOLD, speed=85.0, size=3.0)
                 self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_CYAN, speed=65.0, size=2.5)
         elif previous_stage_id == "secret_02":

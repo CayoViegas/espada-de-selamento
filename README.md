@@ -67,4 +67,12 @@ python main.py
 | **Stage 5: Colina da Floresta** | *Action-Pong Boss Battle* | `▲ / ▼`: Mover • `X / Espaço`: Super Smash (Crítico na Cabeça) • `Z / Shift`: Dash Vertical |
 | **Stage 6: Pináculo da Torre** | *Tower Defense (Old One's Army)* | `Setas / AD`: Mover • `Z / Espaço`: Pular • `X / J`: Espada • `1 / E`: Torreta • `2 / 3`: Espadas Voadoras • `Enter`: Pular Espera |
 | **Stage 7: Caverna do Vazio** | RPG solo por turnos (*EarthBound*) | `WASD / Setas`: Mover / Menu • `Espaço / J / X / Z`: Golpe no mapa • `E / Enter`: Interagir • `E / Enter / Espaço`: Confirmar • `◄ / ►` ou `A / D`: Paginar itens no combate • `Z / Backspace`: Voltar • `I / TAB`: Mochila (`X / Delete`: Descartar) |
+| **Secret 1: Os Esgotos** | Plataforma de precisão (10 telas) | `WASD / Setas`: Mover e mirar • `Z / Espaço`: Pular • `X / Shift`: Dash • `R`: Reiniciar a tela • `ESC`: Santuário |
 | **Secret 2: O Hipercubo Fraturado** | Plataforma + *Level Shifter* 2x3 | `WASD / Setas`: Mover • `Espaço / W`: Pular • `TAB / Shift`: Modo Shifter |
+
+### Secret 1: Os Esgotos
+- **Acesso:** o portal começa trancado. Ele abre depois que a passagem da parede rachada da Stage 4 é usada (o progresso vale enquanto o jogo está aberto).
+- **Objetivo:** atravessar 10 telas escuras; a última é uma fuga com o esgoto subindo. Concluir rende um selo e mostra o total de mortes.
+- **Movimento:** segurar o pulo sobe mais alto; encostado numa parede dá para deslizar e pular para longe; o dash vai em 8 direções, uma vez por salto, e recarrega no chão ou em um cristal. A cor do capuz mostra se o dash está disponível.
+- **Perigos:** espinhos, água tóxica e abismos levam de volta ao início da tela; plataformas podres desmoronam.
+- **Sair:** `ESC` volta ao Santuário, e a fase recomeça da primeira tela.
