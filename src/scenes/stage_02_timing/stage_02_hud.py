@@ -13,6 +13,7 @@ from src.core.constants import (
     COLOR_MID_GRAY,
     COLOR_LIGHT_GRAY,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -63,10 +64,10 @@ class DuelHUD:
             cx = heart_start_x + i * 22 + 8
             cy = heart_y + 8
             # Heart icon (diamond/rounded retro shape)
-            pygame.draw.circle(surface, heart_color, (cx - 4, cy - 2), 6)
-            pygame.draw.circle(surface, heart_color, (cx + 4, cy - 2), 6)
+            gfx.circle(surface, heart_color, (cx - 4, cy - 2), 6)
+            gfx.circle(surface, heart_color, (cx + 4, cy - 2), 6)
             pts = [(cx - 9, cy), (cx + 9, cy), (cx, cy + 9)]
-            pygame.draw.polygon(surface, heart_color, pts)
+            gfx.polygon(surface, heart_color, pts)
 
         # 2. Boss Health and Posture Bar (Top-Center)
         bar_x = (INTERNAL_WIDTH - self.BAR_WIDTH) // 2
@@ -87,23 +88,23 @@ class DuelHUD:
 
         # HP Bar Frame
         hp_rect = pygame.Rect(bar_x, bar_y + 12, self.BAR_WIDTH, self.HP_BAR_HEIGHT)
-        pygame.draw.rect(surface, (20, 16, 25), hp_rect)
-        pygame.draw.rect(surface, (70, 50, 80), hp_rect, width=1)
+        gfx.rect(surface, (20, 16, 25), hp_rect)
+        gfx.rect(surface, (70, 50, 80), hp_rect, width=1)
 
         # HP Bar Fill
         fill_ratio = max(0.0, boss_hp / max(1, boss_max_hp))
         fill_w = int(self.BAR_WIDTH * fill_ratio)
         if fill_w > 0:
             hp_fill_rect = pygame.Rect(bar_x, bar_y + 12, fill_w, self.HP_BAR_HEIGHT)
-            pygame.draw.rect(surface, COLOR_RED, hp_fill_rect)
+            gfx.rect(surface, COLOR_RED, hp_fill_rect)
             # HP glossy highlight
-            pygame.draw.line(surface, COLOR_PINK, (bar_x, bar_y + 13), (bar_x + fill_w, bar_y + 13), 1)
+            gfx.line(surface, COLOR_PINK, (bar_x, bar_y + 13), (bar_x + fill_w, bar_y + 13), 1)
 
         # Posture Bar (Directly below HP bar)
         posture_y = bar_y + 12 + self.HP_BAR_HEIGHT + 2
         posture_rect = pygame.Rect(bar_x, posture_y, self.BAR_WIDTH, self.POSTURE_BAR_HEIGHT)
-        pygame.draw.rect(surface, (25, 20, 15), posture_rect)
-        pygame.draw.rect(surface, (80, 65, 30), posture_rect, width=1)
+        gfx.rect(surface, (25, 20, 15), posture_rect)
+        gfx.rect(surface, (80, 65, 30), posture_rect, width=1)
 
         # Posture Bar Fill
         posture_ratio = max(0.0, boss_posture / max(1, boss_max_posture))
@@ -111,7 +112,7 @@ class DuelHUD:
         posture_col = COLOR_GOLD if not is_boss_staggered else COLOR_CYAN
         if posture_fill_w > 0:
             posture_fill_rect = pygame.Rect(bar_x, posture_y, posture_fill_w, self.POSTURE_BAR_HEIGHT)
-            pygame.draw.rect(surface, posture_col, posture_fill_rect)
+            gfx.rect(surface, posture_col, posture_fill_rect)
 
         # Stagger Announcement Banner
         if is_boss_staggered:
@@ -131,7 +132,7 @@ class DuelHUD:
                 surface,
                 self.feedback_text,
                 INTERNAL_WIDTH // 2,
-                INTERNAL_HEIGHT // 2 - 55,
+                INTERNAL_HEIGHT // 2 - 90,
                 size=22,
                 color=self.feedback_color,
                 align="center",
@@ -150,7 +151,7 @@ class DuelHUD:
             surface,
             controls_hint,
             INTERNAL_WIDTH // 2,
-            INTERNAL_HEIGHT - 19,
+            INTERNAL_HEIGHT - 14,
             size=14,
             color=COLOR_LIGHT_GRAY,
             align="center",

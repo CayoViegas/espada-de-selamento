@@ -12,6 +12,7 @@ from src.core.constants import (
     COLOR_WHITE,
 )
 from src.shared.fx.effects import ParticleEmitter
+from src.shared.render import gfx
 
 
 @dataclass
@@ -116,12 +117,12 @@ class ShadowBolt:
             for idx, (tx, ty) in enumerate(self.trail):
                 ratio = (idx + 1) / max(1, len(self.trail))
                 r = max(2, int(6 * ratio))
-                t_surf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
-                pygame.draw.circle(t_surf, (*COLOR_GOLD, int(140 * ratio)), (r + 1, r + 1), r)
+                t_surf = gfx.layer(surface, (r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+                gfx.circle(t_surf, (*COLOR_GOLD, int(140 * ratio)), (r + 1, r + 1), r)
                 surface.blit(t_surf, (int(tx - r - 1), int(ty - r - 1)))
 
-            aura = pygame.Surface((36, 22), pygame.SRCALPHA)
-            pygame.draw.ellipse(aura, (255, 185, 45, 130), (0, 0, 36, 22))
+            aura = gfx.layer(surface, (36, 22), pygame.SRCALPHA)
+            gfx.ellipse(aura, (255, 185, 45, 130), (0, 0, 36, 22))
             surface.blit(aura, (cx - 18, cy - 11))
 
             spear_pts = [
@@ -132,14 +133,14 @@ class ShadowBolt:
                 (cx - 12, cy + 3),           # Lower tail
                 (cx + 2, cy + 6 + flicker),  # Lower barb
             ]
-            pygame.draw.polygon(surface, COLOR_ORANGE, spear_pts)
-            pygame.draw.polygon(surface, COLOR_GOLD, spear_pts, width=2)
-            pygame.draw.line(surface, COLOR_WHITE, (cx + 10, cy), (cx - 5, cy), 2)
+            gfx.polygon(surface, COLOR_ORANGE, spear_pts)
+            gfx.polygon(surface, COLOR_GOLD, spear_pts, width=2)
+            gfx.line(surface, COLOR_WHITE, (cx + 10, cy), (cx - 5, cy), 2)
             return
 
         # Jagged dark-purple barbed spear pointing left (clear visual contrast vs round golden orbs!)
-        aura = pygame.Surface((32, 20), pygame.SRCALPHA)
-        pygame.draw.ellipse(aura, (160, 35, 195, 95), (0, 0, 32, 20))
+        aura = gfx.layer(surface, (32, 20), pygame.SRCALPHA)
+        gfx.ellipse(aura, (160, 35, 195, 95), (0, 0, 32, 20))
         surface.blit(aura, (cx - 16, cy - 10))
 
         spear_pts = [
@@ -150,10 +151,10 @@ class ShadowBolt:
             (cx + 11, cy + 3),          # Lower tail
             (cx - 2, cy + 6 + flicker), # Lower barb
         ]
-        pygame.draw.polygon(surface, (58, 16, 86), spear_pts)
-        pygame.draw.polygon(surface, COLOR_RED, spear_pts, width=2)
+        gfx.polygon(surface, (58, 16, 86), spear_pts)
+        gfx.polygon(surface, COLOR_RED, spear_pts, width=2)
         # Inner crimson core streak
-        pygame.draw.line(surface, COLOR_PINK, (cx - 9, cy), (cx + 4, cy), 2)
+        gfx.line(surface, COLOR_PINK, (cx - 9, cy), (cx + 4, cy), 2)
 
 
 class PongOrb:
@@ -277,20 +278,20 @@ class PongOrb:
             ratio = (idx + 1) / max(1, len(self.trail))
             r = max(2, int(self.RADIUS * ratio * 0.85))
             alpha = int(130 * ratio)
-            t_surf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
-            pygame.draw.circle(t_surf, (*trail_col, alpha), (r + 1, r + 1), r)
+            t_surf = gfx.layer(surface, (r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+            gfx.circle(t_surf, (*trail_col, alpha), (r + 1, r + 1), r)
             surface.blit(t_surf, (int(tx - r - 1), int(ty - r - 1)))
 
         cx, cy = int(self.x), int(self.y)
         outer_r = self.RADIUS + (3 if self.is_super_smashed else 1)
 
         if self.is_super_smashed:
-            pygame.draw.circle(surface, COLOR_ORANGE, (cx, cy), outer_r)
-            pygame.draw.circle(surface, COLOR_GOLD, (cx, cy), self.RADIUS)
-            pygame.draw.circle(surface, COLOR_WHITE, (cx, cy), 4)
+            gfx.circle(surface, COLOR_ORANGE, (cx, cy), outer_r)
+            gfx.circle(surface, COLOR_GOLD, (cx, cy), self.RADIUS)
+            gfx.circle(surface, COLOR_WHITE, (cx, cy), 4)
         elif self.is_reflected:
-            pygame.draw.circle(surface, COLOR_CYAN, (cx, cy), outer_r)
-            pygame.draw.circle(surface, COLOR_WHITE, (cx, cy), self.RADIUS - 2)
+            gfx.circle(surface, COLOR_CYAN, (cx, cy), outer_r)
+            gfx.circle(surface, COLOR_WHITE, (cx, cy), self.RADIUS - 2)
         elif self.is_curved:
             # Distinct swirling curveball visual: twin orbiting sparks + bright magenta-gold halo!
             spin = self.anim_time * (13.0 if self.curve_rate > 0 else -13.0)
@@ -299,12 +300,12 @@ class PongOrb:
             oy1 = int(cy + math.sin(spin) * orbit_r)
             ox2 = int(cx + math.cos(spin + math.pi) * orbit_r)
             oy2 = int(cy + math.sin(spin + math.pi) * orbit_r)
-            pygame.draw.circle(surface, COLOR_PINK, (cx, cy), outer_r + 1, width=2)
-            pygame.draw.circle(surface, COLOR_ORANGE, (cx, cy), self.RADIUS)
-            pygame.draw.circle(surface, COLOR_GOLD, (cx, cy), 4)
-            pygame.draw.circle(surface, COLOR_GOLD, (ox1, oy1), 2)
-            pygame.draw.circle(surface, COLOR_WHITE, (ox2, oy2), 2)
+            gfx.circle(surface, COLOR_PINK, (cx, cy), outer_r + 1, width=2)
+            gfx.circle(surface, COLOR_ORANGE, (cx, cy), self.RADIUS)
+            gfx.circle(surface, COLOR_GOLD, (cx, cy), 4)
+            gfx.circle(surface, COLOR_GOLD, (ox1, oy1), 2)
+            gfx.circle(surface, COLOR_WHITE, (ox2, oy2), 2)
         else:
-            pygame.draw.circle(surface, COLOR_RED, (cx, cy), outer_r)
-            pygame.draw.circle(surface, COLOR_ORANGE, (cx, cy), self.RADIUS - 1)
-            pygame.draw.circle(surface, COLOR_GOLD, (cx, cy), 3)
+            gfx.circle(surface, COLOR_RED, (cx, cy), outer_r)
+            gfx.circle(surface, COLOR_ORANGE, (cx, cy), self.RADIUS - 1)
+            gfx.circle(surface, COLOR_GOLD, (cx, cy), 3)

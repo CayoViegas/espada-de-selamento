@@ -23,6 +23,7 @@ from src.core.constants import (
     COLOR_PINK,
 )
 from src.shared.fx.effects import ParticleEmitter
+from src.shared.render import gfx
 
 
 class EnemyBolt:
@@ -68,9 +69,9 @@ class EnemyBolt:
         if sx < -20 or sx > INTERNAL_WIDTH + 20:
             return
         pulse = 1 if int(self.anim_time * 18) % 2 == 0 else 0
-        pygame.draw.circle(surface, COLOR_PURPLE, (sx, sy), self.RADIUS + 2 + pulse)
-        pygame.draw.circle(surface, COLOR_RED, (sx, sy), self.RADIUS)
-        pygame.draw.circle(surface, COLOR_PINK, (sx, sy), 2)
+        gfx.circle(surface, COLOR_PURPLE, (sx, sy), self.RADIUS + 2 + pulse)
+        gfx.circle(surface, COLOR_RED, (sx, sy), self.RADIUS)
+        gfx.circle(surface, COLOR_PINK, (sx, sy), 2)
 
 
 class TowerEnemy:
@@ -287,61 +288,61 @@ class TowerEnemy:
 
         if self.kind == self.KIND_SCOUT:
             body_col = COLOR_WHITE if flash else (120, 38, 150)
-            pygame.draw.rect(surface, body_col, (sx - 7, sy - 18 - step_bob, 14, 16), border_radius=3)
-            pygame.draw.circle(surface, COLOR_PINK if not flash else COLOR_WHITE, (sx + self.direction * 3, sy - 13 - step_bob), 2)
-            pygame.draw.line(surface, COLOR_RED, (sx + self.direction * 5, sy - 10 - step_bob), (sx + self.direction * 12, sy - 15 - step_bob), 2)
+            gfx.rect(surface, body_col, (sx - 7, sy - 18 - step_bob, 14, 16), border_radius=3)
+            gfx.circle(surface, COLOR_PINK if not flash else COLOR_WHITE, (sx + self.direction * 3, sy - 13 - step_bob), 2)
+            gfx.line(surface, COLOR_RED, (sx + self.direction * 5, sy - 10 - step_bob), (sx + self.direction * 12, sy - 15 - step_bob), 2)
 
         elif self.kind == self.KIND_SHIELD:
             body_col = COLOR_WHITE if flash else (72, 64, 96)
-            pygame.draw.rect(surface, body_col, (sx - 10, sy - 30 - step_bob, 20, 28), border_radius=4)
-            pygame.draw.rect(surface, COLOR_LIGHT_GRAY, (sx - 10, sy - 30 - step_bob, 20, 28), width=2, border_radius=4)
+            gfx.rect(surface, body_col, (sx - 10, sy - 30 - step_bob, 20, 28), border_radius=4)
+            gfx.rect(surface, COLOR_LIGHT_GRAY, (sx - 10, sy - 30 - step_bob, 20, 28), width=2, border_radius=4)
             # Heavy tower shield held in front
             sh_x = sx + (6 if self.direction > 0 else -14)
-            pygame.draw.rect(surface, COLOR_PURPLE if not flash else COLOR_GOLD, (sh_x, sy - 28 - step_bob, 8, 24), border_radius=2)
-            pygame.draw.rect(surface, COLOR_GOLD, (sh_x, sy - 28 - step_bob, 8, 24), width=1, border_radius=2)
-            pygame.draw.circle(surface, COLOR_RED, (sx + self.direction * 2, sy - 22 - step_bob), 2)
+            gfx.rect(surface, COLOR_PURPLE if not flash else COLOR_GOLD, (sh_x, sy - 28 - step_bob, 8, 24), border_radius=2)
+            gfx.rect(surface, COLOR_GOLD, (sh_x, sy - 28 - step_bob, 8, 24), width=1, border_radius=2)
+            gfx.circle(surface, COLOR_RED, (sx + self.direction * 2, sy - 22 - step_bob), 2)
 
         elif self.kind == self.KIND_GARGOYLE:
             wing_flap = int(math.sin(self.anim_time * 14.0) * 9)
             body_col = COLOR_WHITE if flash else (92, 34, 128)
             wing_col = COLOR_PINK if flash else (142, 42, 168)
             # Flapping wings
-            pygame.draw.polygon(surface, wing_col, [(sx, sy - 2), (sx - 15, sy - 10 + wing_flap), (sx - 6, sy + 5)])
-            pygame.draw.polygon(surface, wing_col, [(sx, sy - 2), (sx + 15, sy - 10 + wing_flap), (sx + 6, sy + 5)])
-            pygame.draw.ellipse(surface, body_col, (sx - 8, sy - 7, 16, 14))
-            pygame.draw.circle(surface, COLOR_GOLD, (sx + self.direction * 4, sy - 2), 2)
+            gfx.polygon(surface, wing_col, [(sx, sy - 2), (sx - 15, sy - 10 + wing_flap), (sx - 6, sy + 5)])
+            gfx.polygon(surface, wing_col, [(sx, sy - 2), (sx + 15, sy - 10 + wing_flap), (sx + 6, sy + 5)])
+            gfx.ellipse(surface, body_col, (sx - 8, sy - 7, 16, 14))
+            gfx.circle(surface, COLOR_GOLD, (sx + self.direction * 4, sy - 2), 2)
 
         elif self.kind == self.KIND_SAPPER:
             pulse = int(math.sin(self.anim_time * 22.0) * 2)
             body_col = COLOR_WHITE if flash else (195, 48, 34)
-            pygame.draw.circle(surface, COLOR_ORANGE, (sx, sy - 12 - step_bob), 11 + pulse)
-            pygame.draw.circle(surface, body_col, (sx, sy - 12 - step_bob), 9)
-            pygame.draw.circle(surface, COLOR_GOLD, (sx, sy - 12 - step_bob), 4)
-            pygame.draw.line(surface, COLOR_WHITE, (sx, sy - 21 - step_bob), (sx - self.direction * 4, sy - 26 - step_bob), 2)
+            gfx.circle(surface, COLOR_ORANGE, (sx, sy - 12 - step_bob), 11 + pulse)
+            gfx.circle(surface, body_col, (sx, sy - 12 - step_bob), 9)
+            gfx.circle(surface, COLOR_GOLD, (sx, sy - 12 - step_bob), 4)
+            gfx.line(surface, COLOR_WHITE, (sx, sy - 21 - step_bob), (sx - self.direction * 4, sy - 26 - step_bob), 2)
 
         elif self.kind == self.KIND_CASTER:
             robe_col = COLOR_WHITE if flash else (54, 24, 88)
             robe_pts = [(sx, sy - 30 - step_bob), (sx + 10, sy - 2), (sx - 10, sy - 2)]
-            pygame.draw.polygon(surface, robe_col, robe_pts)
-            pygame.draw.polygon(surface, COLOR_PURPLE, robe_pts, width=2)
-            pygame.draw.circle(surface, COLOR_RED, (sx + self.direction * 3, sy - 21 - step_bob), 2)
+            gfx.polygon(surface, robe_col, robe_pts)
+            gfx.polygon(surface, COLOR_PURPLE, robe_pts, width=2)
+            gfx.circle(surface, COLOR_RED, (sx + self.direction * 3, sy - 21 - step_bob), 2)
             # Floating arcane staff orb
             staff_x = sx + self.direction * 11
-            pygame.draw.line(surface, COLOR_GOLD, (staff_x, sy - 4), (staff_x, sy - 26), 2)
-            pygame.draw.circle(surface, COLOR_PINK, (staff_x, sy - 28), 4)
+            gfx.line(surface, COLOR_GOLD, (staff_x, sy - 4), (staff_x, sy - 26), 2)
+            gfx.circle(surface, COLOR_PINK, (staff_x, sy - 28), 4)
 
         elif self.kind == self.KIND_TITAN:
             body_col = COLOR_WHITE if flash else (62, 24, 48)
             armor_col = COLOR_GOLD if flash else (112, 34, 58)
             # Colossal Siege Titan Silhouette
-            pygame.draw.rect(surface, body_col, (sx - 18, sy - 50 - step_bob, 36, 48), border_radius=6)
-            pygame.draw.rect(surface, armor_col, (sx - 20, sy - 46 - step_bob, 40, 18), border_radius=4)
-            pygame.draw.rect(surface, COLOR_GOLD, (sx - 18, sy - 50 - step_bob, 36, 48), width=2, border_radius=6)
+            gfx.rect(surface, body_col, (sx - 18, sy - 50 - step_bob, 36, 48), border_radius=6)
+            gfx.rect(surface, armor_col, (sx - 20, sy - 46 - step_bob, 40, 18), border_radius=4)
+            gfx.rect(surface, COLOR_GOLD, (sx - 18, sy - 50 - step_bob, 36, 48), width=2, border_radius=6)
             # Crown Horns & Glowing Eyes
-            pygame.draw.polygon(surface, COLOR_GOLD, [(sx - 14, sy - 48 - step_bob), (sx - 22, sy - 62 - step_bob), (sx - 6, sy - 50 - step_bob)])
-            pygame.draw.polygon(surface, COLOR_GOLD, [(sx + 14, sy - 48 - step_bob), (sx + 22, sy - 62 - step_bob), (sx + 6, sy - 50 - step_bob)])
-            pygame.draw.circle(surface, COLOR_RED, (sx + self.direction * 6, sy - 39 - step_bob), 4)
-            pygame.draw.circle(surface, COLOR_GOLD, (sx + self.direction * 6, sy - 39 - step_bob), 2)
+            gfx.polygon(surface, COLOR_GOLD, [(sx - 14, sy - 48 - step_bob), (sx - 22, sy - 62 - step_bob), (sx - 6, sy - 50 - step_bob)])
+            gfx.polygon(surface, COLOR_GOLD, [(sx + 14, sy - 48 - step_bob), (sx + 22, sy - 62 - step_bob), (sx + 6, sy - 50 - step_bob)])
+            gfx.circle(surface, COLOR_RED, (sx + self.direction * 6, sy - 39 - step_bob), 4)
+            gfx.circle(surface, COLOR_GOLD, (sx + self.direction * 6, sy - 39 - step_bob), 2)
 
         # Mini HP Bar (always visible on Boss Titan, or when damaged on standard foes)
         if self.is_boss or self.hp < self.max_hp:
@@ -349,5 +350,5 @@ class TowerEnemy:
             bh = 5 if self.is_boss else 3
             bar_y = (sy - self.height // 2 - 10) if self.is_flying else (sy - self.height - 10)
             fill = max(0, int(bw * (self.hp / self.max_hp)))
-            pygame.draw.rect(surface, COLOR_DARK_GRAY, (sx - bw // 2, bar_y, bw, bh))
-            pygame.draw.rect(surface, COLOR_GOLD if self.is_boss else COLOR_RED, (sx - bw // 2, bar_y, fill, bh))
+            gfx.rect(surface, COLOR_DARK_GRAY, (sx - bw // 2, bar_y, bw, bh))
+            gfx.rect(surface, COLOR_GOLD if self.is_boss else COLOR_RED, (sx - bw // 2, bar_y, fill, bh))

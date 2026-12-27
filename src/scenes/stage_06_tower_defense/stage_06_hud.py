@@ -20,6 +20,7 @@ from src.core.constants import (
     COLOR_PINK,
 )
 from src.entities.stage_06_tower_defense.stage_06_drones import FlyingSword
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 from src.systems.stage_06_tower_defense.stage_06_wave_director import WaveDirector
 
@@ -38,8 +39,8 @@ def draw_stage_06_hud(surface: pygame.Surface, stage):
     for i in range(stage.HERO_MAX_HP):
         hx = 62 + i * 14
         filled = i < stage.hero_hp
-        pygame.draw.rect(surface, COLOR_RED if filled else (42, 26, 36), (hx, 11, 11, 9), border_radius=2)
-        pygame.draw.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (hx, 11, 11, 9), width=1, border_radius=2)
+        gfx.rect(surface, COLOR_RED if filled else (42, 26, 36), (hx, 11, 11, 9), border_radius=2)
+        gfx.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (hx, 11, 11, 9), width=1, border_radius=2)
     TextRenderer.draw_text(surface, f"FRAG: {stage.fragments}", 14, 29, size=15, color=COLOR_GOLD)
     TextRenderer.draw_text(
         surface,
@@ -61,44 +62,44 @@ def draw_stage_06_hud(surface: pygame.Surface, stage):
         border_color=(64, 80, 108),
         border_width=1,
     )
-    TextRenderer.draw_text(surface, "RADAR (ESQ - TORRE - DIR)", radar_x + radar_w // 2, 10, size=13, color=COLOR_LIGHT_GRAY, align="center")
+    TextRenderer.draw_text(surface, "RADAR (ESQ - TORRE - DIR)", radar_x + radar_w // 2, 17, size=13, color=COLOR_LIGHT_GRAY, align="center")
 
     track_x = radar_x + 12
     track_w = radar_w - 24
     track_y = 37
-    pygame.draw.line(surface, COLOR_MID_GRAY, (track_x, track_y), (track_x + track_w, track_y), 2)
+    gfx.line(surface, COLOR_MID_GRAY, (track_x, track_y), (track_x + track_w, track_y), 2)
 
     def to_radar_x(wx: float) -> int:
         return track_x + int((wx / stage.WORLD_WIDTH) * track_w)
 
     # Portals, Runic Slots / Turrets, Central Tower, Enemies, Flying Swords & Hero on Radar
-    pygame.draw.circle(surface, COLOR_PURPLE, (to_radar_x(stage.LEFT_PORTAL_X), track_y), 4)
-    pygame.draw.circle(surface, COLOR_PURPLE, (to_radar_x(stage.RIGHT_PORTAL_X), track_y), 4)
+    gfx.circle(surface, COLOR_PURPLE, (to_radar_x(stage.LEFT_PORTAL_X), track_y), 4)
+    gfx.circle(surface, COLOR_PURPLE, (to_radar_x(stage.RIGHT_PORTAL_X), track_y), 4)
     for slot in stage.slots:
         rx = to_radar_x(slot.x)
         if slot.turret is not None and slot.turret.is_alive:
             tcol = COLOR_GOLD if slot.turret.level == 3 else COLOR_CYAN
-            pygame.draw.rect(surface, tcol, (rx - 2, track_y - 5, 4, 6))
+            gfx.rect(surface, tcol, (rx - 2, track_y - 5, 4, 6))
         else:
             scol = COLOR_GOLD if slot is stage.active_slot else (65, 85, 105)
-            pygame.draw.rect(surface, scol, (rx - 1, track_y - 2, 2, 4))
+            gfx.rect(surface, scol, (rx - 1, track_y - 2, 2, 4))
     for enemy in stage.enemies:
         if not enemy.is_alive:
             continue
         ex = to_radar_x(enemy.x)
         if enemy.is_boss:
-            pygame.draw.rect(surface, COLOR_RED, (ex - 3, track_y - 8, 6, 8))
-            pygame.draw.rect(surface, COLOR_GOLD, (ex - 3, track_y - 8, 6, 8), width=1)
+            gfx.rect(surface, COLOR_RED, (ex - 3, track_y - 8, 6, 8))
+            gfx.rect(surface, COLOR_GOLD, (ex - 3, track_y - 8, 6, 8), width=1)
         elif enemy.is_flying:
-            pygame.draw.circle(surface, COLOR_ORANGE, (ex, track_y - 10), 2)
+            gfx.circle(surface, COLOR_ORANGE, (ex, track_y - 10), 2)
         else:
-            pygame.draw.circle(surface, COLOR_RED, (ex, track_y - 4), 2)
+            gfx.circle(surface, COLOR_RED, (ex, track_y - 4), 2)
     for sword in stage.flying_swords:
         scol = COLOR_GOLD if stage.sword_drone_level == 3 else COLOR_WHITE
-        pygame.draw.circle(surface, scol, (to_radar_x(sword.x), track_y - 12), 2)
-    pygame.draw.rect(surface, COLOR_GOLD, (to_radar_x(stage.TOWER_X) - 4, track_y - 9, 8, 10))
+        gfx.circle(surface, scol, (to_radar_x(sword.x), track_y - 12), 2)
+    gfx.rect(surface, COLOR_GOLD, (to_radar_x(stage.TOWER_X) - 4, track_y - 9, 8, 10))
     if stage.hero_respawn_timer <= 0:
-        pygame.draw.circle(surface, COLOR_CYAN, (to_radar_x(stage.player_x), track_y - 4), 3)
+        gfx.circle(surface, COLOR_CYAN, (to_radar_x(stage.player_x), track_y - 4), 3)
 
     # Top-Right Panel: Central Tower Vitality Bar + Active Wave Counter
     bar_w = 170
@@ -123,17 +124,17 @@ def draw_stage_06_hud(surface: pygame.Surface, stage):
         surface,
         f"TORRE {stage.tower_hp} | {wave_label}",
         bar_x + bar_w // 2,
-        10,
+        18,
         size=13,
         color=w_col,
         align="center",
     )
-    pygame.draw.rect(surface, (30, 24, 42), (bar_x, 30, bar_w, 11))
+    gfx.rect(surface, (30, 24, 42), (bar_x, 30, bar_w, 11))
     fill_w = max(0, int(bar_w * (stage.tower_hp / stage.TOWER_MAX_HP)))
     if fill_w > 0:
         bar_col = COLOR_RED if stage.tower_hp <= 30 else COLOR_CYAN
-        pygame.draw.rect(surface, bar_col, (bar_x, 30, fill_w, 11))
-    pygame.draw.rect(surface, COLOR_GOLD, (bar_x, 30, bar_w, 11), width=1)
+        gfx.rect(surface, bar_col, (bar_x, 30, fill_w, 11))
+    gfx.rect(surface, COLOR_GOLD, (bar_x, 30, bar_w, 11), width=1)
 
     # Bottom 2-Line Controls & Defense Shop Bar (Large, Crisp Typography!)
     TextRenderer.draw_panel(
@@ -147,8 +148,8 @@ def draw_stage_06_hud(surface: pygame.Surface, stage):
     sw_upg = FlyingSword.UPGRADE_COSTS.get(stage.sword_drone_level)
     sw_upg_str = f"[3] Vel.Espadas ({sw_upg})" if sw_upg is not None else "[3] Espadas MAX"
     line2 = f"[1/E] Torreta (no Encaixe)   |   [2] +Espada ({FlyingSword.BUY_COST})   |   {sw_upg_str}"
-    TextRenderer.draw_text(surface, line1, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 36, size=14, color=COLOR_WHITE, align="center")
-    TextRenderer.draw_text(surface, line2, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 19, size=14, color=COLOR_GOLD, align="center")
+    TextRenderer.draw_text(surface, line1, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 30, size=14, color=COLOR_WHITE, align="center")
+    TextRenderer.draw_text(surface, line2, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 13, size=14, color=COLOR_GOLD, align="center")
 
 
 def draw_victory_banner(surface: pygame.Surface, stage):
@@ -170,7 +171,7 @@ def draw_victory_banner(surface: pygame.Surface, stage):
             surface,
             "AS PORTAS DA TORRE SE ABRIRAM...",
             INTERNAL_WIDTH // 2,
-            box_y + 8,
+            box_y + 17,
             size=17,
             color=COLOR_ORANGE,
             align="center",
@@ -179,7 +180,7 @@ def draw_victory_banner(surface: pygame.Surface, stage):
             surface,
             "Aproxime-se da porta central  |  [ESC] Santuario",
             INTERNAL_WIDTH // 2,
-            box_y + 32,
+            box_y + 39,
             size=14,
             color=COLOR_GOLD,
             align="center",
@@ -189,7 +190,7 @@ def draw_victory_banner(surface: pygame.Surface, stage):
             surface,
             "SEXTO SELO COSMICO RESGATADO!",
             INTERNAL_WIDTH // 2,
-            box_y + 8,
+            box_y + 17,
             size=18,
             color=COLOR_GOLD,
             align="center",
@@ -198,7 +199,7 @@ def draw_victory_banner(surface: pygame.Surface, stage):
             surface,
             "A Torre foi salva!   [ESC] Voltar ao Santuario   |   [R] Jogar Novamente",
             INTERNAL_WIDTH // 2,
-            box_y + 32,
+            box_y + 39,
             size=14,
             color=COLOR_CYAN,
             align="center",
@@ -222,7 +223,7 @@ def draw_wave_banner(surface: pygame.Surface, stage):
         surface,
         stage.wave_banner_text,
         INTERNAL_WIDTH // 2,
-        box_y + 7,
+        box_y + 15,
         size=16,
         color=stage.wave_banner_color,
         align="center",
@@ -231,7 +232,7 @@ def draw_wave_banner(surface: pygame.Surface, stage):
 
 def draw_game_over(surface: pygame.Surface, stage):
     """Renders Game Over overlay if the Central Pinnacle Tower falls to 0 HP."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((16, 10, 22, 185))
     surface.blit(overlay, (0, 0))
 

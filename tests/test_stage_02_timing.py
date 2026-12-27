@@ -4,12 +4,16 @@ import importlib
 from pathlib import Path
 import random
 import unittest
+from unittest.mock import patch
 import pygame
 
 from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
 from src.scenes.stage_02_timing.stage_02_scene import Stage02Timing
 from src.shared.fx.effects import ParticleEmitter, ScreenShake
+from src.shared.render import Canvas
+from src.scenes.stage_02_timing.stage_02_hud import DuelHUD
+from src.shared.ui.text_renderer import TextRenderer
 from src.states.game_state import GameState
 from tests.helpers import (
     clear_frame_keys,
@@ -473,6 +477,51 @@ class TestBossDarkScytheAndHUDUnit(unittest.TestCase):
 
         hud.update(0.6)
         self.assertEqual(hud.feedback_text, "")
+
+
+class TestStage02ScaleLayer(unittest.TestCase):
+    """spec-007: all drawing goes through the shared scale layer."""
+
+    SCOPE = ('scenes/stage_02_timing', 'entities/stage_02_timing')
+
+    def setUp(self):
+        init_headless_pygame()
+
+    def test_scope_has_no_direct_pygame_drawing(self):
+        root = Path(__file__).resolve().parents[1] / "src"
+        files = [f for d in self.SCOPE for f in (root / d).rglob("*.py")]
+        self.assertTrue(files)
+        for file in files:
+            source = file.read_text(encoding="utf-8")
+            for forbidden in ("pygame.draw.", "pygame.Surface(", "font.render"):
+                self.assertNotIn(forbidden, source, file.name)
+
+    def test_smoke_lifecycle_draws_on_scaled_canvas(self):
+        with patch(__name__ + ".make_surface", lambda: Canvas((640, 360), 2)):
+            smoke = TestStage02SmokeAndShortcuts("test_smoke_lifecycle_across_all_states")
+            smoke.setUp()
+            smoke.test_smoke_lifecycle_across_all_states()
+
+    def test_duel_hud_texts_stay_readable(self):
+        stage = TestStage02SmokeAndShortcuts("test_smoke_lifecycle_across_all_states")
+        stage.setUp()
+        hud, rects, panels = DuelHUD(), {}, []
+        hud.trigger_feedback("DUELO REINICIADO!")
+        draw_text = TextRenderer.draw_text
+
+        def record(target, text, *args, **kwargs):
+            rects[text] = draw_text(target, text, *args, **kwargs)
+            return rects[text]
+
+        with patch.object(TextRenderer, "draw_panel", side_effect=lambda s, r, **k: panels.append(r)), \
+                patch.object(TextRenderer, "draw_text", side_effect=record):
+            hud.draw(Canvas((640, 360), 2), 6, 10, 10, 0, 10, True)
+        controls = next(r for t, r in rects.items() if t.startswith("[▲]"))
+        self.assertTrue(panels[-1].contains(controls))
+        # Dodge prompts are drawn from y=120 down; the banner stays between them and the bars.
+        self.assertLessEqual(rects["DUELO REINICIADO!"].bottom, 110)
+        posture = next(r for t, r in rects.items() if "POSTURA" in t)
+        self.assertGreaterEqual(rects["DUELO REINICIADO!"].top, posture.bottom)
 
 
 if __name__ == "__main__":

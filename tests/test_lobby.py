@@ -11,6 +11,8 @@ import pygame
 from src.core.input_manager import InputManager
 from src.scenes.lobby.lobby_stage import LobbyStage
 from src.shared.ui.text_renderer import TextRenderer
+from src.shared.render import Canvas
+from src.scenes.lobby.lobby_renderer import draw_pedestal_tooltip
 from src.states.game_state import GameState
 from tests.helpers import (
     clear_frame_keys,
@@ -441,6 +443,49 @@ class TestLobbyDecomposition(unittest.TestCase):
 
         self.assertFalse(any(m.startswith("src.scenes") for m in entity_imports))
         self.assertNotIn("src.scenes.lobby.lobby_stage", renderer_imports)
+
+
+class TestLobbyScaleLayer(unittest.TestCase):
+    """spec-007: all drawing goes through the shared scale layer."""
+
+    SCOPE = ('scenes/lobby', 'entities/lobby', 'shared/fx')
+
+    def setUp(self):
+        init_headless_pygame()
+
+    def test_scope_has_no_direct_pygame_drawing(self):
+        root = Path(__file__).resolve().parents[1] / "src"
+        files = [f for d in self.SCOPE for f in (root / d).rglob("*.py")]
+        self.assertTrue(files)
+        for file in files:
+            source = file.read_text(encoding="utf-8")
+            for forbidden in ("pygame.draw.", "pygame.Surface(", "font.render"):
+                self.assertNotIn(forbidden, source, file.name)
+
+    def test_draws_on_scaled_canvas(self):
+        stage, _, game_state, _ = _make_lobby()
+        game_state.flags["stage_01_cleared"] = True
+        stage.enter("stage_05")
+        stage.active_pedestal = stage.pedestals[0]
+        canvas = Canvas((640, 360), 2)
+        stage.draw(canvas)
+        self.assertEqual(canvas.surface.get_size(), (1280, 720))
+
+    def test_info_box_never_covers_portals_or_player(self):
+        stage, _, _, _ = _make_lobby()
+        room = stage.room_rect
+        # Portal art: aura radius up to 23, seal crest up to 29 above the centre.
+        portals = [pygame.Rect(p.x - 23, p.y - 29, 46, 52) for p in stage.pedestals]
+        # Lowest hero sprite (shadow included): clamped to the room floor.
+        lowest_player_y = room.bottom - stage.PLAYER_SIZE // 2
+        screen = pygame.Rect(0, 0, 640, 360)
+        for pedestal in stage.pedestals:
+            with patch.object(TextRenderer, "draw_panel") as panel:
+                draw_pedestal_tooltip(make_surface(), pedestal, room, is_cleared=True)
+            box = panel.call_args.args[1]
+            self.assertTrue(screen.contains(box))
+            self.assertEqual(box.collidelist(portals), -1, pedestal.stage_id)
+            self.assertGreaterEqual(box.top, lowest_player_y + 12)
 
 
 if __name__ == "__main__":

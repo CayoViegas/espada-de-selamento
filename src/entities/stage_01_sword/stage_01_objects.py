@@ -10,6 +10,7 @@ from src.core.constants import (
     COLOR_PINK,
     COLOR_PURPLE,
 )
+from src.shared.render import gfx
 
 
 class SolidObstacle:
@@ -20,11 +21,11 @@ class SolidObstacle:
 
     def draw(self, surface: pygame.Surface, offset_x: int = 0, offset_y: int = 0):
         draw_rect = self.rect.move(offset_x, offset_y)
-        pygame.draw.rect(surface, (45, 52, 70), draw_rect)
-        pygame.draw.rect(surface, (30, 35, 48), draw_rect, width=2)
+        gfx.rect(surface, (45, 52, 70), draw_rect)
+        gfx.rect(surface, (30, 35, 48), draw_rect, width=2)
         inner_rect = draw_rect.inflate(-6, -6)
         if inner_rect.width > 8 and inner_rect.height > 8:
-            pygame.draw.rect(surface, (55, 64, 85), inner_rect, width=1)
+            gfx.rect(surface, (55, 64, 85), inner_rect, width=1)
 
 
 class BreakablePot:
@@ -41,9 +42,9 @@ class BreakablePot:
         if self.is_broken:
             return
         draw_rect = self.rect.move(offset_x, offset_y)
-        pygame.draw.rect(surface, (170, 100, 50), draw_rect, border_radius=4)
-        pygame.draw.rect(surface, (120, 65, 30), draw_rect, width=2, border_radius=4)
-        pygame.draw.rect(surface, (200, 130, 70), (draw_rect.x + 3, draw_rect.y - 2, 16, 4))
+        gfx.rect(surface, (170, 100, 50), draw_rect, border_radius=4)
+        gfx.rect(surface, (120, 65, 30), draw_rect, width=2, border_radius=4)
+        gfx.rect(surface, (200, 130, 70), (draw_rect.x + 3, draw_rect.y - 2, 16, 4))
 
 
 class DarkProjectile:
@@ -96,5 +97,5 @@ class DarkProjectile:
             return
         draw_x = int(self.x + offset_x)
         draw_y = int(self.y + offset_y)
-        pygame.draw.circle(surface, COLOR_PURPLE, (draw_x, draw_y), self.RADIUS)
-        pygame.draw.circle(surface, COLOR_PINK, (draw_x, draw_y), max(2, self.RADIUS - 3))
+        gfx.circle(surface, COLOR_PURPLE, (draw_x, draw_y), self.RADIUS)
+        gfx.circle(surface, COLOR_PINK, (draw_x, draw_y), max(2, self.RADIUS - 3))

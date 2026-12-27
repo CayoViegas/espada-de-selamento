@@ -9,6 +9,7 @@ Archetypes:
 import math
 import random
 import pygame
+from src.shared.render import gfx
 from src.core.constants import (
     INTERNAL_WIDTH,
     INTERNAL_HEIGHT,
@@ -73,9 +74,9 @@ class BaseCitadelEnemy:
         bar_h = 3
         bx = sx - bar_w // 2
         by = top_y - 7
-        pygame.draw.rect(surface, COLOR_BLACK, (bx - 1, by - 1, bar_w + 2, bar_h + 2))
+        gfx.rect(surface, COLOR_BLACK, (bx - 1, by - 1, bar_w + 2, bar_h + 2))
         fill_w = max(0, int((self.hp / self.max_hp) * bar_w))
-        pygame.draw.rect(surface, COLOR_RED, (bx, by, fill_w, bar_h))
+        gfx.rect(surface, COLOR_RED, (bx, by, fill_w, bar_h))
 
 
 class SkeletonKnight(BaseCitadelEnemy):
@@ -151,27 +152,28 @@ class SkeletonKnight(BaseCitadelEnemy):
 
         # Dark crimson capelet
         cape_pts = [(sx - self.facing * 2, sy - 20 - bob), (sx - self.facing * 11, sy - 7), (sx - self.facing * 3, sy - 8)]
-        pygame.draw.polygon(surface, (115, 28, 42), cape_pts)
+        gfx.polygon(surface, (115, 28, 42), cape_pts)
 
         # Armored ribcage body
         body_rect = pygame.Rect(sx - 6, sy - 20 - bob, 12, 16)
-        pygame.draw.rect(surface, armor_col, body_rect, border_radius=2)
-        pygame.draw.rect(surface, COLOR_BLACK, body_rect, width=1, border_radius=2)
+        gfx.rect(surface, armor_col, body_rect, border_radius=2)
+        gfx.rect(surface, COLOR_BLACK, body_rect, width=1, border_radius=2)
 
         # Skull head & glowing amber eye
-        pygame.draw.circle(surface, bone_col, (sx, sy - 24 - bob), 5)
-        pygame.draw.circle(surface, COLOR_BLACK, (sx, sy - 24 - bob), 5, width=1)
-        pygame.draw.circle(surface, COLOR_ORANGE, (sx + self.facing * 2, sy - 24 - bob), 1)
+        gfx.circle(surface, bone_col, (sx, sy - 24 - bob), 5)
+        gfx.circle(surface, COLOR_BLACK, (sx, sy - 24 - bob), 5, width=1)
+        gfx.circle(surface, COLOR_ORANGE, (sx + self.facing * 2, sy - 24 - bob), 1)
 
         # Held halberd spear pointing forward
         spear_y = sy - 14 - bob
-        pygame.draw.line(surface, (140, 110, 80), (sx - self.facing * 4, spear_y), (sx + self.facing * 14, spear_y), 2)
+        spear_left = min(sx - self.facing * 4, sx + self.facing * 14)
+        gfx.rect(surface, (140, 110, 80), (spear_left, spear_y, 19, 2))
         tip = [
             (sx + self.facing * 18, spear_y),
             (sx + self.facing * 12, spear_y - 3),
             (sx + self.facing * 12, spear_y + 3),
         ]
-        pygame.draw.polygon(surface, COLOR_LIGHT_GRAY, tip)
+        gfx.polygon(surface, COLOR_LIGHT_GRAY, tip)
 
         self.draw_health_bar(surface, sx, sy - self.HEIGHT - bob)
 
@@ -250,14 +252,14 @@ class MedusaWisp(BaseCitadelEnemy):
         # Flapping gothic bat wings
         left_wing = [(sx - 4, sy), (sx - 13, sy - 6 + wing_flap), (sx - 9, sy + 5)]
         right_wing = [(sx + 4, sy), (sx + 13, sy - 6 + wing_flap), (sx + 9, sy + 5)]
-        pygame.draw.polygon(surface, wing_col, left_wing)
-        pygame.draw.polygon(surface, wing_col, right_wing)
+        gfx.polygon(surface, wing_col, left_wing)
+        gfx.polygon(surface, wing_col, right_wing)
 
         # Spectral core & piercing eyes
-        pygame.draw.circle(surface, body_col, (sx, sy), 6)
-        pygame.draw.circle(surface, COLOR_BLACK, (sx, sy), 6, width=1)
-        pygame.draw.circle(surface, COLOR_GOLD, (sx + self.facing * 2 - 2, sy - 1), 1)
-        pygame.draw.circle(surface, COLOR_GOLD, (sx + self.facing * 2 + 2, sy - 1), 1)
+        gfx.circle(surface, body_col, (sx, sy), 6)
+        gfx.circle(surface, COLOR_BLACK, (sx, sy), 6, width=1)
+        gfx.circle(surface, COLOR_GOLD, (sx + self.facing * 2 - 2, sy - 1), 1)
+        gfx.circle(surface, COLOR_GOLD, (sx + self.facing * 2 + 2, sy - 1), 1)
 
         self.draw_health_bar(surface, sx, sy - self.height // 2)
 
@@ -337,24 +339,24 @@ class BoneTurret(BaseCitadelEnemy):
         shade_col = COLOR_GOLD if self.flash_timer > 0 else (112, 106, 98)
 
         # Base stone plinth
-        pygame.draw.rect(surface, shade_col, (sx - 10, sy - 8, 20, 8), border_radius=2)
-        pygame.draw.rect(surface, COLOR_BLACK, (sx - 10, sy - 8, 20, 8), width=1, border_radius=2)
+        gfx.rect(surface, shade_col, (sx - 10, sy - 8, 20, 8), border_radius=2)
+        gfx.rect(surface, COLOR_BLACK, (sx - 10, sy - 8, 20, 8), width=1, border_radius=2)
 
         # Stacked gothic bone skulls
         for offset_y in (14, 24):
             skull = pygame.Rect(sx - 8, sy - offset_y - 4, 16, 11)
-            pygame.draw.rect(surface, stone_col, skull, border_radius=3)
-            pygame.draw.rect(surface, COLOR_BLACK, skull, width=1, border_radius=3)
+            gfx.rect(surface, stone_col, skull, border_radius=3)
+            gfx.rect(surface, COLOR_BLACK, skull, width=1, border_radius=3)
 
         # Furnace mouth & glowing charge telegraph
         mouth_x = sx + self.facing * 6
         mouth_y = sy - 21
         if self.is_charging:
             charge_r = 4 + int(math.sin(self.anim_time * 30.0) * 2)
-            pygame.draw.circle(surface, COLOR_ORANGE, (mouth_x, mouth_y), charge_r + 2)
-            pygame.draw.circle(surface, COLOR_GOLD, (mouth_x, mouth_y), charge_r)
+            gfx.circle(surface, COLOR_ORANGE, (mouth_x, mouth_y), charge_r + 2)
+            gfx.circle(surface, COLOR_GOLD, (mouth_x, mouth_y), charge_r)
         else:
-            pygame.draw.circle(surface, (45, 18, 25), (mouth_x, mouth_y), 3)
-            pygame.draw.circle(surface, COLOR_RED, (sx + self.facing * 3, sy - 25), 2)
+            gfx.circle(surface, (45, 18, 25), (mouth_x, mouth_y), 3)
+            gfx.circle(surface, COLOR_RED, (sx + self.facing * 3, sy - 25), 2)
 
         self.draw_health_bar(surface, sx, sy - self.HEIGHT)

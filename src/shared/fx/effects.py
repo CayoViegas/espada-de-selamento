@@ -3,6 +3,7 @@ Shared visual effects: ScreenShake and ParticleEmitter systems.
 """
 import random
 import pygame
+from src.shared.render import gfx
 
 class ScreenShake:
     DEFAULT_DURATION = 0.15
@@ -65,7 +66,7 @@ class Particle:
         current_size = max(1, int(self.size * alpha_ratio))
         draw_x = int(self.x + offset_x)
         draw_y = int(self.y + offset_y)
-        pygame.draw.rect(surface, self.color, (draw_x, draw_y, current_size, current_size))
+        gfx.rect(surface, self.color, (draw_x, draw_y, current_size, current_size))
 
 
 class ParticleEmitter:

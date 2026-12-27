@@ -19,6 +19,7 @@ from src.core.constants import (
     COLOR_ORANGE,
     COLOR_PURPLE,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 from src.entities.stage_03_bomber.stage_03_enemies import PatrolBeetle, EchoStalker
 
@@ -46,7 +47,7 @@ def draw_route_minimap(stage, surface: pygame.Surface):
         border_color=(52, 80, 56),
         border_width=1,
     )
-    TextRenderer.draw_text(surface, "MAPA DA FLORESTA", 82, 75, size=12, color=COLOR_GOLD, align="center")
+    TextRenderer.draw_text(surface, "MAPA DA FLORESTA", 82, 79, size=12, color=COLOR_GOLD, align="center")
 
     # Node positions inside the mini-map panel
     nodes = {
@@ -66,16 +67,16 @@ def draw_route_minimap(stage, surface: pygame.Surface):
 
     # Draw connecting forest paths
     for a, b in edges:
-        pygame.draw.line(surface, (75, 100, 78), nodes[a], nodes[b], 2)
+        gfx.line(surface, (75, 100, 78), nodes[a], nodes[b], 2)
 
     # Reveal secret exit node once discovered in hard_1
     secret_revealed = bool(stage.glade_states.get("hard_1", {}).get("secret_opened", False))
     if secret_revealed:
         secret_node = (136, 140)
-        pygame.draw.line(surface, COLOR_PURPLE, nodes["hard_1"], secret_node, 2)
-        pygame.draw.circle(surface, COLOR_PURPLE, secret_node, 7)
-        pygame.draw.circle(surface, COLOR_GOLD, secret_node, 7, width=1)
-        TextRenderer.draw_text(surface, "?", secret_node[0], secret_node[1] - 5, size=10, color=COLOR_GOLD, align="center")
+        gfx.line(surface, COLOR_PURPLE, nodes["hard_1"], secret_node, 2)
+        gfx.circle(surface, COLOR_PURPLE, secret_node, 7)
+        gfx.circle(surface, COLOR_GOLD, secret_node, 7, width=1)
+        TextRenderer.draw_text(surface, "?", secret_node[0], secret_node[1], size=10, color=COLOR_GOLD, align="center")
 
     # Draw glade nodes
     short_labels = {
@@ -107,16 +108,18 @@ def draw_route_minimap(stage, surface: pygame.Surface):
             ring_col = COLOR_LIGHT_GRAY
 
         radius = 9 if is_current else 8
-        pygame.draw.circle(surface, fill_col, (nx, ny), radius)
-        pygame.draw.circle(surface, ring_col, (nx, ny), radius, width=1)
+        gfx.circle(surface, fill_col, (nx, ny), radius)
+        gfx.circle(surface, ring_col, (nx, ny), radius, width=1)
         TextRenderer.draw_text(
             surface,
             short_labels[gid],
             nx,
-            ny - 5,
+            ny,
             size=10,
             color=COLOR_BLACK if is_current or gid == "altar" else COLOR_WHITE,
             align="center",
+            # A black shadow under black ink reads as a double letter.
+            shadow=not (is_current or gid == "altar"),
         )
 
 
@@ -130,7 +133,7 @@ def draw_hud(stage, surface: pygame.Surface):
         border_color=COLOR_GREEN,
         border_width=1,
     )
-    TextRenderer.draw_text(surface, stage.current_glade.route_tag, 84, 16, size=13, color=COLOR_GOLD, align="center")
+    TextRenderer.draw_text(surface, stage.current_glade.route_tag, 84, 23, size=13, color=COLOR_GOLD, align="center")
 
     # Player Hearts (Left side under route tag)
     heart_start_x = 24
@@ -139,10 +142,10 @@ def draw_hud(stage, surface: pygame.Surface):
         h_col = COLOR_RED if i < stage.player_hp else COLOR_DARK_GRAY
         cx = heart_start_x + i * 20 + 6
         cy = heart_y + 4
-        pygame.draw.circle(surface, h_col, (cx - 3, cy - 2), 4)
-        pygame.draw.circle(surface, h_col, (cx + 3, cy - 2), 4)
+        gfx.circle(surface, h_col, (cx - 3, cy - 2), 4)
+        gfx.circle(surface, h_col, (cx + 3, cy - 2), 4)
         pts = [(cx - 7, cy), (cx + 7, cy), (cx, cy + 7)]
-        pygame.draw.polygon(surface, h_col, pts)
+        gfx.polygon(surface, h_col, pts)
 
     # Forest Route Mini-Map (Left Panel)
     draw_route_minimap(stage, surface)
@@ -156,9 +159,9 @@ def draw_hud(stage, surface: pygame.Surface):
         border_width=1,
     )
     TextRenderer.draw_text(surface, "INIMIGOS", 24, 220, size=12, color=COLOR_GOLD)
-    pygame.draw.circle(surface, PatrolBeetle.COLOR_SHELL, (26, 242), 4)
+    gfx.circle(surface, PatrolBeetle.COLOR_SHELL, (26, 242), 4)
     TextRenderer.draw_text(surface, "Besouro (Patrulha)", 36, 237, size=11, color=COLOR_LIGHT_GRAY)
-    pygame.draw.circle(surface, EchoStalker.COLOR_CLOAK_BORDER, (26, 262), 4)
+    gfx.circle(surface, EchoStalker.COLOR_CLOAK_BORDER, (26, 262), 4)
     TextRenderer.draw_text(surface, "Predador (Persegue)", 36, 257, size=11, color=COLOR_PINK)
 
     # Glade Info & Upgrades Telemetry (Right Side Panel)
@@ -173,7 +176,7 @@ def draw_hud(stage, surface: pygame.Surface):
         border_color=(52, 80, 56),
         border_width=1,
     )
-    TextRenderer.draw_text(surface, stage.current_glade.title, telemetry_x + 68, 46, size=11, color=COLOR_GOLD, align="center")
+    TextRenderer.draw_text(surface, stage.current_glade.title, telemetry_x + 68, 49, size=11, color=COLOR_GOLD, align="center")
 
     if total_enemies > 0:
         enemy_col = COLOR_GREEN if alive_enemies == 0 else COLOR_RED
@@ -196,9 +199,11 @@ def draw_hud(stage, surface: pygame.Surface):
 
     # Floating Feedback Banner (Centered Top)
     if stage.feedback_text and stage.feedback_timer > 0:
+        # Narrow enough to sit between the left and right side panels.
+        banner = pygame.Rect((INTERNAL_WIDTH - 320) // 2, 2, 320, 20)
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect((INTERNAL_WIDTH - 400) // 2, 2, 400, 20),
+            banner,
             bg_color=(15, 22, 16),
             border_color=stage.feedback_color,
             border_width=1,
@@ -206,8 +211,8 @@ def draw_hud(stage, surface: pygame.Surface):
         TextRenderer.draw_text(
             surface,
             stage.feedback_text,
-            INTERNAL_WIDTH // 2,
-            6,
+            banner.centerx,
+            banner.centery,
             size=13,
             color=stage.feedback_color,
             align="center",
@@ -226,7 +231,7 @@ def draw_hud(stage, surface: pygame.Surface):
         surface,
         hint,
         INTERNAL_WIDTH // 2,
-        INTERNAL_HEIGHT - 17,
+        INTERNAL_HEIGHT - 12,
         size=13,
         color=COLOR_LIGHT_GRAY,
         align="center",
@@ -235,7 +240,7 @@ def draw_hud(stage, surface: pygame.Surface):
 
 def draw_victory_screen(stage, surface: pygame.Surface):
     """Renders celebratory Victory panel upon claiming the Third Cosmic Seal."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((10, 22, 14, 175))
     surface.blit(overlay, (0, 0))
 
@@ -291,7 +296,7 @@ def draw_victory_screen(stage, surface: pygame.Surface):
 
 def draw_game_over(surface: pygame.Surface):
     """Renders Game Over overlay when player is defeated."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((15, 20, 15, 185))
     surface.blit(overlay, (0, 0))
 
@@ -314,6 +319,6 @@ def draw_transition_overlay(stage, surface: pygame.Surface):
     """Renders dark woodland fade overlay during glade-to-glade transitions."""
     ratio = min(1.0, stage.transition_timer / stage.TRANSITION_HALF_DURATION)
     alpha = int(255 * ratio) if stage.transition_phase == 1 else int(255 * (1.0 - ratio))
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((8, 18, 10, alpha))
     surface.blit(overlay, (0, 0))

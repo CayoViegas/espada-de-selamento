@@ -15,6 +15,7 @@ from src.core.constants import (
     COLOR_WHITE,
 )
 from src.entities.stage_02_timing.stage_02_boss import BossDarkScythe
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -32,8 +33,8 @@ def draw_boss(surface: pygame.Surface, boss: BossDarkScythe, off_x: int, off_y: 
 
     # 1. Shadow underneath
     shadow_w = 90 if not boss.is_staggered else 110
-    shadow_surf = pygame.Surface((shadow_w, 18), pygame.SRCALPHA)
-    pygame.draw.ellipse(shadow_surf, (0, 0, 0, 120), (0, 0, shadow_w, 18))
+    shadow_surf = gfx.layer(surface, (shadow_w, 18), pygame.SRCALPHA)
+    gfx.ellipse(shadow_surf, (0, 0, 0, 120), (0, 0, shadow_w, 18))
     surface.blit(shadow_surf, (bx - shadow_w // 2, int(boss.ground_y + off_y - 8)))
 
     # 2. Boss Body & Robes
@@ -66,12 +67,12 @@ def _draw_body(surface: pygame.Surface, boss: BossDarkScythe, bx: int, by: int):
         (bx - body_w // 2 - 20, by),          # Left bottom flare
         (bx - body_w // 2 - 10, top_y + 35),  # Left shoulder
     ]
-    pygame.draw.polygon(surface, robe_col, pts)
-    pygame.draw.polygon(surface, robe_inner, pts, width=2)
+    gfx.polygon(surface, robe_col, pts)
+    gfx.polygon(surface, robe_inner, pts, width=2)
 
     # Dark Hood Void
     hood_rect = pygame.Rect(bx - 20, top_y + 12, 40, 32)
-    pygame.draw.ellipse(surface, COLOR_BLACK, hood_rect)
+    gfx.ellipse(surface, COLOR_BLACK, hood_rect)
 
     # Glowing Piercing Eyes
     if not boss.is_staggered:
@@ -81,10 +82,10 @@ def _draw_body(surface: pygame.Surface, boss: BossDarkScythe, bx: int, by: int):
             else (COLOR_CYAN if boss.state == boss.STATE_WINDUP else COLOR_PURPLE)
         )
         eye_y = top_y + 24
-        pygame.draw.circle(surface, eye_col, (bx - 9, eye_y), 4)
-        pygame.draw.circle(surface, eye_col, (bx + 7, eye_y), 4)
-        pygame.draw.circle(surface, COLOR_WHITE, (bx - 10, eye_y - 1), 2)
-        pygame.draw.circle(surface, COLOR_WHITE, (bx + 6, eye_y - 1), 2)
+        gfx.circle(surface, eye_col, (bx - 9, eye_y), 4)
+        gfx.circle(surface, eye_col, (bx + 7, eye_y), 4)
+        gfx.circle(surface, COLOR_WHITE, (bx - 10, eye_y - 1), 2)
+        gfx.circle(surface, COLOR_WHITE, (bx + 6, eye_y - 1), 2)
     else:
         # Dizzy stars when staggered
         star_angle = boss.anim_time * 8.0
@@ -92,7 +93,7 @@ def _draw_body(surface: pygame.Surface, boss: BossDarkScythe, bx: int, by: int):
             ang = star_angle + i * (2.0 * math.pi / 3.0)
             sx = bx + int(math.cos(ang) * 26)
             sy = top_y + 8 + int(math.sin(ang) * 10)
-            pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), 3)
+            gfx.circle(surface, COLOR_GOLD, (sx, sy), 3)
 
 
 def _draw_scythe(surface: pygame.Surface, boss: BossDarkScythe, bx: int, by: int):
@@ -144,7 +145,7 @@ def _draw_scythe(surface: pygame.Surface, boss: BossDarkScythe, bx: int, by: int
         shaft_end = (bx - 45, body_top - 35)
 
     # Scythe Dark Wooden Shaft
-    pygame.draw.line(surface, (60, 40, 30), shaft_start, shaft_end, 5)
+    gfx.line(surface, (60, 40, 30), shaft_start, shaft_end, 5)
 
     # Giant Curved Crescent Blade
     blade_col = COLOR_WHITE if boss.state == boss.STATE_ACTIVE else (200, 205, 225)
@@ -155,8 +156,8 @@ def _draw_scythe(surface: pygame.Surface, boss: BossDarkScythe, bx: int, by: int
     blade_back = (shaft_end[0] - 8, shaft_end[1] + 12)
 
     blade_pts = [shaft_end, blade_mid, blade_tip, blade_back]
-    pygame.draw.polygon(surface, blade_col, blade_pts)
-    pygame.draw.polygon(surface, edge_col, blade_pts, width=2)
+    gfx.polygon(surface, blade_col, blade_pts)
+    gfx.polygon(surface, edge_col, blade_pts, width=2)
 
 
 def _draw_telegraph_warning(surface: pygame.Surface, boss: BossDarkScythe, bx: int, by: int):
@@ -167,9 +168,9 @@ def _draw_telegraph_warning(surface: pygame.Surface, boss: BossDarkScythe, bx: i
         # Ground wave danger zone (JUMP OVER IT!)
         warn_w = 340
         warn_h = 32
-        warn_surf = pygame.Surface((warn_w, warn_h), pygame.SRCALPHA)
+        warn_surf = gfx.layer(surface, (warn_w, warn_h), pygame.SRCALPHA)
         warn_surf.fill((160, 40, 200, flash_alpha // 3))
-        pygame.draw.rect(warn_surf, (220, 80, 255, flash_alpha), (0, 0, warn_w, warn_h), width=2)
+        gfx.rect(warn_surf, (220, 80, 255, flash_alpha), (0, 0, warn_w, warn_h), width=2)
         surface.blit(warn_surf, (bx - warn_w, by - warn_h))
 
         TextRenderer.draw_text(
@@ -186,9 +187,9 @@ def _draw_telegraph_warning(surface: pygame.Surface, boss: BossDarkScythe, bx: i
         # Vertical crash zone on player's base (STEP BACK / DODGE!)
         warn_w = 120
         warn_h = 130
-        warn_surf = pygame.Surface((warn_w, warn_h), pygame.SRCALPHA)
+        warn_surf = gfx.layer(surface, (warn_w, warn_h), pygame.SRCALPHA)
         warn_surf.fill((230, 40, 50, flash_alpha // 3))
-        pygame.draw.rect(warn_surf, (255, 90, 100, flash_alpha), (0, 0, warn_w, warn_h), width=2)
+        gfx.rect(warn_surf, (255, 90, 100, flash_alpha), (0, 0, warn_w, warn_h), width=2)
         surface.blit(warn_surf, (bx - 320, by - warn_h))
 
         TextRenderer.draw_text(
@@ -205,9 +206,9 @@ def _draw_telegraph_warning(surface: pygame.Surface, boss: BossDarkScythe, bx: i
         # High chest-level danger beam (DUCK / DODGE DOWN!)
         warn_w = 340
         warn_h = 34
-        warn_surf = pygame.Surface((warn_w, warn_h), pygame.SRCALPHA)
+        warn_surf = gfx.layer(surface, (warn_w, warn_h), pygame.SRCALPHA)
         warn_surf.fill((240, 190, 50, flash_alpha // 3))
-        pygame.draw.rect(warn_surf, (255, 230, 80, flash_alpha), (0, 0, warn_w, warn_h), width=2)
+        gfx.rect(warn_surf, (255, 230, 80, flash_alpha), (0, 0, warn_w, warn_h), width=2)
         surface.blit(warn_surf, (bx - warn_w, by - 80))
 
         TextRenderer.draw_text(
@@ -224,9 +225,9 @@ def _draw_telegraph_warning(surface: pygame.Surface, boss: BossDarkScythe, bx: i
         # Rhythm combo pulse (PARRY ON Z!)
         warn_w = 300
         warn_h = 60
-        warn_surf = pygame.Surface((warn_w, warn_h), pygame.SRCALPHA)
+        warn_surf = gfx.layer(surface, (warn_w, warn_h), pygame.SRCALPHA)
         warn_surf.fill((40, 180, 220, flash_alpha // 3))
-        pygame.draw.rect(warn_surf, (80, 220, 255, flash_alpha), (0, 0, warn_w, warn_h), width=2)
+        gfx.rect(warn_surf, (80, 220, 255, flash_alpha), (0, 0, warn_w, warn_h), width=2)
         surface.blit(warn_surf, (bx - warn_w, by - 70))
 
         prompt = (

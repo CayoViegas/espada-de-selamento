@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pygame
 
+from src.shared.render import Canvas, gfx
 from src.core.constants import INTERNAL_HEIGHT, INTERNAL_WIDTH
 from src.core.input_manager import InputManager
 from src.entities.lobby.lobby_pedestal import create_default_pedestals
@@ -608,6 +609,42 @@ class TestStage07ExplorationBackpackInscriptionAndBossClimax(unittest.TestCase):
         stage.exploration.player_y = altar.y
         _tap_key(stage, inp, pygame.K_e)
         self.assertEqual(stage.mode, stage.MODE_VICTORY)
+
+
+class TestStage07CanvasRendering(unittest.TestCase):
+    def setUp(self) -> None:
+        init_headless_pygame()
+
+    def test_draw_rooms_overlays_and_battle_on_scale_2_canvas(self) -> None:
+        stage, _, _, _ = _make_stage()
+        canvas = Canvas((INTERNAL_WIDTH, INTERNAL_HEIGHT), 2)
+        stage.draw(make_surface())
+        for room_id in stage.catalog.rooms:
+            stage.exploration.current_room_id = room_id
+            stage.exploration.strike_timer = 0.1
+            stage.draw(canvas)
+        boss = stage.exploration.current_enemies[0]
+        stage.start_combat(boss)
+        stage.combat.player_hit_flash = 0.2
+        stage.combat.enemy_hit_flash = 0.2
+        stage.draw(canvas)
+        stage.draw(make_surface())
+
+    def test_procedural_art_is_generated_at_destination_scale(self) -> None:
+        stage, _, _, _ = _make_stage()
+        media = stage.media
+        canvas = Canvas((INTERNAL_WIDTH, INTERNAL_HEIGHT), 2)
+        makers = (
+            lambda target: media.get_or_create_enemy_battle_art("eco_errante", target=target),
+            lambda target: media.get_or_create_protagonist_back_sprite(target=target),
+            lambda target: media.get_or_create_map_sprite("player", target=target),
+        )
+        for make in makers:
+            plain, hd = make(None), make(canvas)
+            self.assertIsInstance(plain, pygame.Surface)
+            self.assertEqual(gfx.scale_of(hd), 2)
+            self.assertEqual(hd.get_size(), plain.get_size())
+            self.assertIs(make(canvas), hd)
 
 
 if __name__ == "__main__":

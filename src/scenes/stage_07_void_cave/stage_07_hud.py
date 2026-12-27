@@ -22,6 +22,7 @@ from src.entities.stage_07_void_cave.stage_07_models import (
     PlayerState,
     Stage07Catalog,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 from src.systems.stage_07_void_cave.stage_07_combat import CombatSession
 from src.systems.stage_07_void_cave.stage_07_exploration import PendingItemOffer
@@ -108,8 +109,8 @@ def draw_odometer(
     font_size: int = 15,
 ) -> pygame.Rect:
     """Renders an EarthBound-style mechanical rolling digit odometer with smooth drum scroll."""
-    pygame.draw.rect(surface, bg_color, rect, border_radius=2)
-    pygame.draw.rect(surface, border_color, rect, 1, border_radius=2)
+    gfx.rect(surface, bg_color, rect, border_radius=2)
+    gfx.rect(surface, border_color, rect, 1, border_radius=2)
 
     inner_x = rect.left + 3
     if label:
@@ -148,8 +149,8 @@ def draw_odometer(
             roll_frac = (rem - threshold) if rem > threshold else 0.0
 
         slot = pygame.Rect(inner_x + idx * (drum_w + gap), drum_y, drum_w, drum_h)
-        pygame.draw.rect(surface, drum_color, slot, border_radius=1)
-        pygame.draw.line(
+        gfx.rect(surface, drum_color, slot, border_radius=1)
+        gfx.line(
             surface,
             (38, 34, 54),
             (slot.left + 1, slot.top + 1),
@@ -183,7 +184,7 @@ def draw_odometer(
                 shadow=False,
             )
         surface.set_clip(old_clip)
-        pygame.draw.rect(surface, (52, 42, 74), slot, 1, border_radius=1)
+        gfx.rect(surface, (52, 42, 74), slot, 1, border_radius=1)
 
     return rect
 
@@ -221,8 +222,8 @@ def draw_battle_hud(
     status_panel = layout["status_panel"]
 
     # Full-width dark bottom UI bar
-    pygame.draw.rect(surface, HUD_BG, hud_bar)
-    pygame.draw.line(
+    gfx.rect(surface, HUD_BG, hud_bar)
+    gfx.line(
         surface, HUD_BORDER, (hud_bar.left, hud_bar.top), (hud_bar.right, hud_bar.top), 2
     )
 
@@ -411,22 +412,22 @@ def draw_battle_hud(
     bar_left = odo_rect.right + 36
     bar_width = max(40, status_panel.right - bar_left - 10 - alert_reserve)
     bar_rect = pygame.Rect(bar_left, status_panel.top + 25, bar_width, 12)
-    pygame.draw.rect(surface, BAR_BG, bar_rect)
+    gfx.rect(surface, BAR_BG, bar_rect)
     disp_ratio = max(0.0, min(1.0, player.displayed_hp / max(1, player.max_hp)))
     fill_w = int(bar_rect.width * disp_ratio)
     if fill_w > 0:
-        pygame.draw.rect(surface, bar_col, (bar_rect.left, bar_rect.top, fill_w, bar_rect.height))
+        gfx.rect(surface, bar_col, (bar_rect.left, bar_rect.top, fill_w, bar_rect.height))
     if rolling_down:
         target_ratio = max(0.0, min(1.0, player.target_hp / max(1, player.max_hp)))
         marker_x = bar_rect.left + int(bar_rect.width * target_ratio)
-        pygame.draw.line(
+        gfx.line(
             surface, COLOR_GOLD, (marker_x, bar_rect.top), (marker_x, bar_rect.bottom), 2
         )
-    pygame.draw.rect(surface, odo_border, bar_rect, 1)
+    gfx.rect(surface, odo_border, bar_rect, 1)
 
     # Divider line inside right panel
     sep_y = status_panel.top + 44
-    pygame.draw.line(
+    gfx.line(
         surface,
         (64, 44, 88),
         (status_panel.left + 6, sep_y),
@@ -473,7 +474,7 @@ def _draw_combat_backpack_area(
         col = idx // 3
         row = idx % 3
         ix = status_panel.left + 8 + col * col_w
-        iy = top_y + row * 12
+        iy = top_y + row * 11
         prefix = "▶" if is_sel else " "
         txt_col = COLOR_GOLD if is_sel else (COLOR_CYAN if item.is_passive else COLOR_WHITE)
         TextRenderer.draw_text(
@@ -486,15 +487,15 @@ def _draw_combat_backpack_area(
         )
 
     if selected_item is not None:
-        desc_y = status_panel.bottom - 16
-        TextRenderer.draw_text(
-            surface,
-            selected_item.description[:68],
-            status_panel.left + 8,
-            desc_y,
-            size=11,
-            color=COLOR_LIGHT_GRAY,
-        )
+        for i, line in enumerate(_wrap_text(selected_item.description, 84)[:2]):
+            TextRenderer.draw_text(
+                surface,
+                line,
+                status_panel.left + 8,
+                status_panel.bottom - 20 + i * 10,
+                size=11,
+                color=COLOR_LIGHT_GRAY,
+            )
 
 
 def _draw_combat_message_area(
@@ -532,13 +533,16 @@ def _draw_combat_message_area(
     elif "Prece" in msg:
         msg_col = (245, 225, 165)
 
-    for idx, line in enumerate(_wrap_text(msg, 60)[:2]):
+    lines = _wrap_text(msg, 68)[:3]
+    # Long narrative lines drop one size so a third line fits in the panel.
+    size, first_y, pitch = (13, 15, 15) if len(lines) <= 2 else (12, 13, 12)
+    for idx, line in enumerate(lines):
         TextRenderer.draw_text(
             surface,
             line,
             status_panel.left + 8,
-            top_y + 15 + idx * 15,
-            size=13,
+            top_y + first_y + idx * pitch,
+            size=size,
             color=msg_col,
         )
 
@@ -555,8 +559,8 @@ def draw_exploration_hud(
 ) -> None:
     """Draws the compact top/bottom exploration HUD bars and optional Auto-Win banner."""
     # Top bar (y=0..44)
-    pygame.draw.rect(surface, HUD_BG, (0, 0, INTERNAL_WIDTH, 44))
-    pygame.draw.line(surface, HUD_BORDER, (0, 43), (INTERNAL_WIDTH, 43), 1)
+    gfx.rect(surface, HUD_BG, (0, 0, INTERNAL_WIDTH, 44))
+    gfx.line(surface, HUD_BORDER, (0, 43), (INTERNAL_WIDTH, 43), 1)
 
     TextRenderer.draw_text(surface, room_name, 8, 4, size=15, color=COLOR_GOLD)
 
@@ -610,8 +614,8 @@ def draw_exploration_hud(
         )
 
     # Bottom bar (y=316..360)
-    pygame.draw.rect(surface, HUD_BG, (0, INTERNAL_HEIGHT - 44, INTERNAL_WIDTH, 44))
-    pygame.draw.line(
+    gfx.rect(surface, HUD_BG, (0, INTERNAL_HEIGHT - 44, INTERNAL_WIDTH, 44))
+    gfx.line(
         surface, HUD_BORDER, (0, INTERNAL_HEIGHT - 44), (INTERNAL_WIDTH, INTERNAL_HEIGHT - 44), 1
     )
 
@@ -620,15 +624,18 @@ def draw_exploration_hud(
             surface, nearby_prompt, 8, INTERNAL_HEIGHT - 40, size=14, color=COLOR_GOLD
         )
     elif status_message:
-        TextRenderer.draw_text(
-            surface, status_message[:86], 8, INTERNAL_HEIGHT - 40, size=13, color=COLOR_WHITE
-        )
+        lines = _wrap_text(status_message, 95)[:2]
+        size = 13 if len(lines) == 1 else 12
+        for i, line in enumerate(lines):
+            TextRenderer.draw_text(
+                surface, line, 8, INTERNAL_HEIGHT - 40 + i * 11, size=size, color=COLOR_WHITE
+            )
 
     TextRenderer.draw_text(
         surface,
         "[WASD/Setas] Mover  [Espaço/J] Golpe  [E] Interagir  [I] Mochila  [R] Reset  [ESC] Lobby",
         8,
-        INTERNAL_HEIGHT - 19,
+        INTERNAL_HEIGHT - 14,
         size=12,
         color=COLOR_LIGHT_GRAY,
     )
@@ -659,7 +666,7 @@ def draw_backpack_overlay(
     status_message: str = "",
 ) -> None:
     """Draws the 6-slot Backpack overlay with item descriptions and full-bag swap UI."""
-    dim = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    dim = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     dim.fill((6, 4, 12, 190))
     surface.blit(dim, (0, 0))
 
@@ -676,15 +683,17 @@ def draw_backpack_overlay(
             surface, title, panel.centerx, panel.top + 8, size=15, color=COLOR_ORANGE, align="midtop"
         )
         if offer_item is not None:
-            TextRenderer.draw_text(
-                surface,
-                f"Novo item: {offer_item.description}"[:74],
-                panel.centerx,
-                panel.top + 28,
-                size=12,
-                color=COLOR_CYAN,
-                align="midtop",
-            )
+            lines = _wrap_text(f"Novo item: {offer_item.description}", 84)[:2]
+            for i, line in enumerate(lines):
+                TextRenderer.draw_text(
+                    surface,
+                    line,
+                    panel.centerx,
+                    panel.top + 26 + i * 11,
+                    size=12,
+                    color=COLOR_CYAN,
+                    align="midtop",
+                )
     else:
         TextRenderer.draw_text(
             surface,
@@ -777,14 +786,15 @@ def draw_backpack_overlay(
             color=COLOR_LIGHT_GRAY,
         )
     elif status_message:
-        TextRenderer.draw_text(
-            surface,
-            status_message[:68],
-            desc_rect.left + 8,
-            desc_rect.top + 12,
-            size=12,
-            color=COLOR_LIGHT_GRAY,
-        )
+        for i, line in enumerate(_wrap_text(status_message, 68)[:2]):
+            TextRenderer.draw_text(
+                surface,
+                line,
+                desc_rect.left + 8,
+                desc_rect.top + 8 + i * 16,
+                size=12,
+                color=COLOR_LIGHT_GRAY,
+            )
 
     footer = (
         "[↑/↓] Escolher espaço  [E/Enter] Trocar/Confirmar  [Z/Bksp] Recusar"

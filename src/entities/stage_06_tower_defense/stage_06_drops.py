@@ -13,6 +13,7 @@ from src.core.constants import (
     COLOR_GOLD,
     COLOR_CYAN,
 )
+from src.shared.render import gfx
 
 
 @dataclass
@@ -99,6 +100,6 @@ class FragmentDrop:
             return
 
         diamond = [(sx, sy - 6), (sx + 5, sy), (sx, sy + 6), (sx - 5, sy)]
-        pygame.draw.polygon(surface, COLOR_CYAN, diamond)
-        pygame.draw.polygon(surface, COLOR_WHITE, diamond, width=1)
-        pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), 2)
+        gfx.polygon(surface, COLOR_CYAN, diamond)
+        gfx.polygon(surface, COLOR_WHITE, diamond, width=1)
+        gfx.circle(surface, COLOR_GOLD, (sx, sy), 2)

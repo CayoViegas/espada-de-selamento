@@ -7,6 +7,7 @@ import random
 import unittest
 import pygame
 
+from src.shared.render import Canvas
 from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
 from src.entities.stage_05_pong.stage_05_boss import ShadowDragon
@@ -502,6 +503,27 @@ class TestStage05ModularDecomposition(unittest.TestCase):
         draw_boss_hud(surface, dragon)
         self.assertEqual(afterimage.x, 114.0)
         self.assertEqual(callout.text, "TEST")
+
+
+class TestStage05CanvasRendering(unittest.TestCase):
+    def test_draw_all_states_on_scale_2_canvas(self):
+        random.seed(105)
+        stage, _, _, _ = _create_stage_05()
+        canvas = Canvas((640, 360), 2)
+        step_stage(stage, dt=1.0 / 60.0, ticks=30)
+        stage.draw(canvas)
+        stage.orbs.append(PongOrb(320.0, 180.0, 0.3))
+        stage.shadow_bolts.append(ShadowBolt(300.0, 120.0, 3.0))
+        stage.particles.burst(320.0, 180.0)
+        step_stage(stage, dt=1.0 / 60.0, ticks=5)
+        stage.draw(canvas)
+        stage.dragon.hp, stage.dragon.is_defeated = 0, True
+        stage.seal_spawned = True
+        stage.draw(canvas)
+        stage.seal_collected = True
+        stage.draw(canvas)
+        stage.is_dead = True
+        stage.draw(canvas)
 
 
 if __name__ == "__main__":

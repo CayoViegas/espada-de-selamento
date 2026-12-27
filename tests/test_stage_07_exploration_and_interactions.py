@@ -447,5 +447,80 @@ class TestStage07ExplorationAndInteractions(unittest.TestCase):
         self.assertFalse(any(e.kind == "combat_triggered" for e in reenter_events))
 
 
+class TestStage07ChaseAroundObstacles(unittest.TestCase):
+    """spec-007 AC-11: an alerted enemy walks around walls instead of pushing into them."""
+
+    def _chase(self, enemy_pos, player_pos, facing):
+        catalog = load_stage_07_catalog()
+        player = catalog.create_player_state()
+        exploration = Stage07Exploration(catalog, rng=_FixedSequenceRng(floats=[0.99]))
+        exploration.transition_to_room("sala_2_galeria_ecos", *player_pos)
+        enemy, *others = exploration.current_enemies
+        for other in others:
+            other.alive = False
+        enemy.x, enemy.y = enemy_pos
+        enemy.facing_x, enemy.facing_y = facing
+        enemy.alerted = True
+        for _ in range(60 * 8):
+            events = exploration.update(1.0 / 60.0, 0.0, 0.0, player)
+            if any(e.kind == "combat_triggered" for e in events):
+                return events
+            self.assertFalse(
+                exploration._collides_with_walls(
+                    enemy.x, enemy.y, exploration.ENEMY_RADIUS, exploration.current_room
+                )
+            )
+        self.fail(f"enemy stuck at ({enemy.x:.1f}, {enemy.y:.1f})")
+
+    def test_chases_around_wall_between_enemy_and_player(self) -> None:
+        events = self._chase((225.0, 132.0), (292.0, 132.0), (1.0, 0.0))
+        self.assertEqual(events[-1].advantage, "enemy_advantage")
+
+    def test_chases_around_wall_to_player_hugging_it(self) -> None:
+        self._chase((430.0, 228.0), (369.0, 228.0), (-1.0, 0.0))
+
+
+class TestStage07PatrolAroundObstacles(unittest.TestCase):
+    """spec-007 AC-11: patrol, and the return to it after a chase, walk around walls."""
+
+    def _patroller(self, position):
+        catalog = load_stage_07_catalog()
+        player = catalog.create_player_state()
+        exploration = Stage07Exploration(catalog, rng=_FixedSequenceRng(floats=[0.99]))
+        # Far behind every patroller, so nothing is seen or touched.
+        exploration.transition_to_room("sala_2_galeria_ecos", 60.0, 90.0)
+        enemy = next(
+            e for e in exploration.current_enemies if (295.0, 240.0) in e.patrol_points
+        )
+        for other in exploration.current_enemies:
+            other.alive = other is enemy
+        enemy.x, enemy.y = position
+        enemy.patrol_index = enemy.patrol_points.index((295.0, 240.0))
+        return exploration, player, enemy
+
+    def test_patrol_reaches_the_point_behind_an_obstacle(self) -> None:
+        # (465, 240) is the authored patrol point, (428, 240) is flush with the wall.
+        for start in ((465.0, 240.0), (428.0, 240.0)):
+            with self.subTest(start=start):
+                exploration, player, enemy = self._patroller(start)
+                for _ in range(60 * 10):
+                    exploration.update(1.0 / 60.0, 0.0, 0.0, player)
+                    self.assertFalse(
+                        exploration._collides_with_walls(
+                            enemy.x, enemy.y, exploration.ENEMY_RADIUS, exploration.current_room
+                        )
+                    )
+                    if abs(enemy.x - 295.0) <= 6.0 and abs(enemy.y - 240.0) <= 6.0:
+                        break
+                else:
+                    self.fail(f"patrol stuck at ({enemy.x:.1f}, {enemy.y:.1f})")
+
+    def test_detour_does_not_turn_the_vision_cone(self) -> None:
+        exploration, player, enemy = self._patroller((428.0, 240.0))
+        exploration.update(1.0 / 60.0, 0.0, 0.0, player)
+        self.assertNotEqual(enemy.y, 240.0)
+        self.assertEqual((enemy.facing_x, enemy.facing_y), (-1.0, 0.0))
+
+
 if __name__ == "__main__":
     unittest.main()

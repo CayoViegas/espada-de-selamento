@@ -23,13 +23,14 @@ from src.core.constants import (
     COLOR_PINK,
 )
 from src.entities.stage_06_tower_defense.stage_06_turrets import FixedTurret
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
 def draw_background(surface: pygame.Surface, stage, cam_x: float, off_x: int, off_y: int):
     """Renders starry twilight sky and parallax mountain silhouettes behind the Tower Pinnacle."""
     surface.fill(stage.COLOR_SKY_TOP)
-    pygame.draw.rect(surface, stage.COLOR_SKY_HORIZON, (0, 170, INTERNAL_WIDTH, INTERNAL_HEIGHT - 170))
+    gfx.rect(surface, stage.COLOR_SKY_HORIZON, (0, 170, INTERNAL_WIDTH, INTERNAL_HEIGHT - 170))
 
     # Parallax twinkling stars (0.2x scroll)
     for idx, (sx, sy) in enumerate(stage.stars):
@@ -50,7 +51,7 @@ def draw_background(surface: pygame.Surface, stage, cam_x: float, off_x: int, of
         (1140 - peak_shift, 246),
         (1260 - peak_shift, INTERNAL_HEIGHT),
     ]
-    pygame.draw.polygon(surface, stage.COLOR_MOUNTAIN_FAR, peak_pts)
+    gfx.polygon(surface, stage.COLOR_MOUNTAIN_FAR, peak_pts)
 
 
 def draw_central_tower(surface: pygame.Surface, stage, cam_x: float, off_x: int, off_y: int):
@@ -65,21 +66,21 @@ def draw_central_tower(surface: pygame.Surface, stage, cam_x: float, off_x: int,
     body_col = COLOR_WHITE if stage.tower_flash_timer > 0 else stage.COLOR_TOWER_STONE
     # Main stone tower shaft rising toward the sky
     tower_rect = pygame.Rect(tx - half_w, 42 + off_y, stage.TOWER_WIDTH, gy - (42 + off_y))
-    pygame.draw.rect(surface, body_col, tower_rect)
-    pygame.draw.rect(surface, stage.COLOR_TOWER_SHADOW, (tx - half_w, 42 + off_y, 14, tower_rect.height))
-    pygame.draw.rect(surface, stage.COLOR_TOWER_SHADOW, (tx + half_w - 14, 42 + off_y, 14, tower_rect.height))
-    pygame.draw.rect(surface, stage.COLOR_PARAPET_TRIM, tower_rect, width=2)
+    gfx.rect(surface, body_col, tower_rect)
+    gfx.rect(surface, stage.COLOR_TOWER_SHADOW, (tx - half_w, 42 + off_y, 14, tower_rect.height))
+    gfx.rect(surface, stage.COLOR_TOWER_SHADOW, (tx + half_w - 14, 42 + off_y, 14, tower_rect.height))
+    gfx.rect(surface, stage.COLOR_PARAPET_TRIM, tower_rect, width=2)
 
     # Upper stone cornice & battlements
-    pygame.draw.rect(surface, stage.COLOR_PARAPET_TRIM, (tx - half_w - 6, 134 + off_y, stage.TOWER_WIDTH + 12, 8))
+    gfx.rect(surface, stage.COLOR_PARAPET_TRIM, (tx - half_w - 6, 134 + off_y, stage.TOWER_WIDTH + 12, 8))
     for cx in range(tx - half_w - 4, tx + half_w + 4, 16):
-        pygame.draw.rect(surface, stage.COLOR_TOWER_STONE, (cx, 124 + off_y, 10, 10))
-        pygame.draw.rect(surface, stage.COLOR_PARAPET_TRIM, (cx, 124 + off_y, 10, 10), width=1)
+        gfx.rect(surface, stage.COLOR_TOWER_STONE, (cx, 124 + off_y, 10, 10))
+        gfx.rect(surface, stage.COLOR_PARAPET_TRIM, (cx, 124 + off_y, 10, 10), width=1)
 
     # Glowing Sealing Crystal Shrine hovering in the upper arch
     arch_y = 178 + off_y
-    pygame.draw.ellipse(surface, (18, 20, 34), (tx - 20, arch_y - 26, 40, 52))
-    pygame.draw.ellipse(surface, COLOR_GOLD, (tx - 20, arch_y - 26, 40, 52), width=2)
+    gfx.ellipse(surface, (18, 20, 34), (tx - 20, arch_y - 26, 40, 52))
+    gfx.ellipse(surface, COLOR_GOLD, (tx - 20, arch_y - 26, 40, 52), width=2)
     bob = int(math.sin(stage.anim_time * 3.6) * 4)
     crystal_pts = [
         (tx, arch_y - 16 + bob),
@@ -87,8 +88,8 @@ def draw_central_tower(surface: pygame.Surface, stage, cam_x: float, off_x: int,
         (tx, arch_y + 16 + bob),
         (tx - 9, arch_y + bob),
     ]
-    pygame.draw.polygon(surface, COLOR_CYAN, crystal_pts)
-    pygame.draw.polygon(surface, COLOR_WHITE, crystal_pts, width=2)
+    gfx.polygon(surface, COLOR_CYAN, crystal_pts)
+    gfx.polygon(surface, COLOR_WHITE, crystal_pts, width=2)
 
     # Massive Tower Doors at ground level (slide open during Hidden Post-Victory Secret!)
     door_w, door_h = 46, 58
@@ -96,22 +97,22 @@ def draw_central_tower(surface: pygame.Surface, stage, cam_x: float, off_x: int,
 
     if stage.doors_open:
         # Swirling secret orange-purple rift inside the opened Tower Interior!
-        pygame.draw.rect(surface, (26, 12, 34), door_rect, border_top_left_radius=12, border_top_right_radius=12)
+        gfx.rect(surface, (26, 12, 34), door_rect, border_top_left_radius=12, border_top_right_radius=12)
         pulse = int(math.sin(stage.anim_time * 6.0) * 3)
         rift_w = max(4, int((door_w - 10) * stage.door_open_progress))
         rift_rect = pygame.Rect(tx - rift_w // 2, door_rect.top + 8, rift_w, door_h - 10)
-        pygame.draw.ellipse(surface, COLOR_PURPLE, rift_rect)
-        pygame.draw.ellipse(surface, COLOR_ORANGE, rift_rect.inflate(-6, -8), width=2)
+        gfx.ellipse(surface, COLOR_PURPLE, rift_rect)
+        gfx.ellipse(surface, COLOR_ORANGE, rift_rect.inflate(-6, -8), width=2)
         if rift_w > 12:
-            pygame.draw.ellipse(surface, COLOR_GOLD, (tx - 4 - pulse // 2, door_rect.centery - 6, 8 + pulse, 16))
+            gfx.ellipse(surface, COLOR_GOLD, (tx - 4 - pulse // 2, door_rect.centery - 6, 8 + pulse, 16))
 
         # Two sliding stone door leaves retracting outward
         leaf_w = max(0, int((door_w // 2) * (1.0 - stage.door_open_progress)))
         if leaf_w > 0:
-            pygame.draw.rect(surface, stage.COLOR_TOWER_DOOR, (door_rect.left, door_rect.top, leaf_w, door_h))
-            pygame.draw.rect(surface, stage.COLOR_TOWER_DOOR, (door_rect.right - leaf_w, door_rect.top, leaf_w, door_h))
+            gfx.rect(surface, stage.COLOR_TOWER_DOOR, (door_rect.left, door_rect.top, leaf_w, door_h))
+            gfx.rect(surface, stage.COLOR_TOWER_DOOR, (door_rect.right - leaf_w, door_rect.top, leaf_w, door_h))
 
-        pygame.draw.rect(surface, COLOR_ORANGE, door_rect, width=2, border_top_left_radius=12, border_top_right_radius=12)
+        gfx.rect(surface, COLOR_ORANGE, door_rect, width=2, border_top_left_radius=12, border_top_right_radius=12)
 
         # Show entry prompt when Hero walks up to the opened Tower Doors
         if stage.door_open_progress >= 0.85 and abs(stage.player_x - stage.TOWER_X) <= stage.DOOR_INTERACT_RADIUS:
@@ -128,17 +129,17 @@ def draw_central_tower(surface: pygame.Surface, stage, cam_x: float, off_x: int,
                 surface,
                 "[E / ENTER] Entrar na Torre",
                 pill_x + pill_w // 2,
-                gy - 79,
+                gy - 73,
                 size=14,
                 color=COLOR_GOLD,
                 align="center",
             )
     else:
-        pygame.draw.rect(surface, stage.COLOR_TOWER_DOOR, door_rect, border_top_left_radius=12, border_top_right_radius=12)
-        pygame.draw.rect(surface, stage.COLOR_PARAPET_TRIM, door_rect, width=2, border_top_left_radius=12, border_top_right_radius=12)
+        gfx.rect(surface, stage.COLOR_TOWER_DOOR, door_rect, border_top_left_radius=12, border_top_right_radius=12)
+        gfx.rect(surface, stage.COLOR_PARAPET_TRIM, door_rect, width=2, border_top_left_radius=12, border_top_right_radius=12)
         # Vertical center seam & subtle ancient rune seal on locked doors
-        pygame.draw.line(surface, (62, 58, 80), (tx, door_rect.top + 4), (tx, door_rect.bottom), 2)
-        pygame.draw.circle(surface, (82, 72, 106), (tx, door_rect.centery + 2), 8, width=1)
+        gfx.line(surface, (62, 58, 80), (tx, door_rect.top + 4), (tx, door_rect.bottom), 2)
+        gfx.circle(surface, (82, 72, 106), (tx, door_rect.centery + 2), 8, width=1)
 
 
 def draw_portal(surface: pygame.Surface, stage, world_x: float, cam_x: float, off_x: int, off_y: int):
@@ -150,29 +151,29 @@ def draw_portal(surface: pygame.Surface, stage, world_x: float, cam_x: float, of
 
     cy = gy - 36
     pulse = int(math.sin(stage.anim_time * 4.5) * 3)
-    aura = pygame.Surface((52, 76), pygame.SRCALPHA)
-    pygame.draw.ellipse(aura, (150, 40, 210, 95), (2, 2, 48, 72))
+    aura = gfx.layer(surface, (52, 76), pygame.SRCALPHA)
+    gfx.ellipse(aura, (150, 40, 210, 95), (2, 2, 48, 72))
     surface.blit(aura, (px - 26, cy - 38))
 
-    pygame.draw.ellipse(surface, (46, 16, 74), (px - 16, cy - 30 - pulse // 2, 32, 60 + pulse))
-    pygame.draw.ellipse(surface, COLOR_PURPLE, (px - 16, cy - 30 - pulse // 2, 32, 60 + pulse), width=3)
-    pygame.draw.ellipse(surface, COLOR_PINK, (px - 9, cy - 20, 18, 40), width=2)
-    pygame.draw.ellipse(surface, COLOR_WHITE, (px - 4, cy - 10, 8, 20))
+    gfx.ellipse(surface, (46, 16, 74), (px - 16, cy - 30 - pulse // 2, 32, 60 + pulse))
+    gfx.ellipse(surface, COLOR_PURPLE, (px - 16, cy - 30 - pulse // 2, 32, 60 + pulse), width=3)
+    gfx.ellipse(surface, COLOR_PINK, (px - 9, cy - 20, 18, 40), width=2)
+    gfx.ellipse(surface, COLOR_WHITE, (px - 4, cy - 10, 8, 20))
 
 
 def draw_battlement_and_slots(surface: pygame.Surface, stage, cam_x: float, off_x: int, off_y: int):
     """Renders the stone battlement walkway and all 8 Runic Turret Slots."""
     gy = int(stage.GROUND_Y + off_y)
     # Main floor slab
-    pygame.draw.rect(surface, stage.COLOR_PARAPET_STONE, (0, gy, INTERNAL_WIDTH, INTERNAL_HEIGHT - gy))
-    pygame.draw.line(surface, stage.COLOR_PARAPET_TRIM, (0, gy), (INTERNAL_WIDTH, gy), 3)
+    gfx.rect(surface, stage.COLOR_PARAPET_STONE, (0, gy, INTERNAL_WIDTH, INTERNAL_HEIGHT - gy))
+    gfx.line(surface, stage.COLOR_PARAPET_TRIM, (0, gy), (INTERNAL_WIDTH, gy), 3)
 
     # Repeating stone brick seams & low parapet crenellations
     brick_step = 40
     start_x = -(int(cam_x) % brick_step)
     for bx in range(start_x - brick_step, INTERNAL_WIDTH + brick_step, brick_step):
-        pygame.draw.line(surface, stage.COLOR_PARAPET_DARK, (bx + off_x, gy + 3), (bx + off_x, INTERNAL_HEIGHT), 2)
-        pygame.draw.rect(surface, stage.COLOR_PARAPET_DARK, (bx + 6 + off_x, gy + 12, 26, 14), width=1)
+        gfx.line(surface, stage.COLOR_PARAPET_DARK, (bx + off_x, gy + 3), (bx + off_x, INTERNAL_HEIGHT), 2)
+        gfx.rect(surface, stage.COLOR_PARAPET_DARK, (bx + 6 + off_x, gy + 12, 26, 14), width=1)
 
     # Draw 8 Runic Turret Slots carved into the walkway
     for slot in stage.slots:
@@ -181,14 +182,14 @@ def draw_battlement_and_slots(surface: pygame.Surface, stage, cam_x: float, off_
             continue
         is_active = (slot is stage.active_slot)
         pad_col = COLOR_GOLD if is_active else COLOR_CYAN
-        pygame.draw.rect(surface, (28, 34, 52), (sx - 18, gy - 3, 36, 7), border_radius=2)
-        pygame.draw.rect(surface, pad_col, (sx - 18, gy - 3, 36, 7), width=2 if is_active else 1, border_radius=2)
+        gfx.rect(surface, (28, 34, 52), (sx - 18, gy - 3, 36, 7), border_radius=2)
+        gfx.rect(surface, pad_col, (sx - 18, gy - 3, 36, 7), width=2 if is_active else 1, border_radius=2)
 
         # Contextual Build / Upgrade / Repair Prompt when the Hero stands near a Runic Slot
         if is_active:
             turret = slot.turret
             if turret is None or not turret.is_alive:
-                glow = pygame.Surface((34, 24), pygame.SRCALPHA)
+                glow = gfx.layer(surface, (34, 24), pygame.SRCALPHA)
                 alpha = int(75 + math.sin(stage.anim_time * 7.0) * 30)
                 glow.fill((*COLOR_GOLD, alpha))
                 surface.blit(glow, (sx - 17, gy - 26))
@@ -220,7 +221,7 @@ def draw_battlement_and_slots(surface: pygame.Surface, stage, cam_x: float, off_
                 border_color=p_col,
                 border_width=1,
             )
-            TextRenderer.draw_text(surface, prompt, pill_x + pill_w // 2, py_box + 4, size=14, color=p_col, align="center")
+            TextRenderer.draw_text(surface, prompt, pill_x + pill_w // 2, py_box + 10, size=14, color=p_col, align="center")
 
 
 def draw_player(surface: pygame.Surface, stage, cam_x: float, off_x: int, off_y: int):
@@ -232,15 +233,15 @@ def draw_player(surface: pygame.Surface, stage, cam_x: float, off_x: int, off_y:
     py = int(stage.player_y + off_y)
 
     # Ground shadow
-    shadow = pygame.Surface((22, 6), pygame.SRCALPHA)
-    pygame.draw.ellipse(shadow, (0, 0, 0, 110), (0, 0, 22, 6))
+    shadow = gfx.layer(surface, (22, 6), pygame.SRCALPHA)
+    gfx.ellipse(shadow, (0, 0, 0, 110), (0, 0, 22, 6))
     surface.blit(shadow, (px - 11, int(stage.GROUND_Y + off_y) - 2))
 
     # Hero body, cloak & head
-    pygame.draw.rect(surface, COLOR_BLUE, (px - 6, py - 18, 12, 16), border_radius=3)
-    pygame.draw.rect(surface, COLOR_CYAN, (px - 6, py - 18, 12, 5), border_radius=2)
-    pygame.draw.circle(surface, (235, 200, 165), (px, py - 23), 5)
-    pygame.draw.circle(surface, COLOR_WHITE, (px + stage.facing * 2, py - 23), 1)
+    gfx.rect(surface, COLOR_BLUE, (px - 6, py - 18, 12, 16), border_radius=3)
+    gfx.rect(surface, COLOR_CYAN, (px - 6, py - 18, 12, 5), border_radius=2)
+    gfx.circle(surface, (235, 200, 165), (px, py - 23), 5)
+    gfx.circle(surface, COLOR_WHITE, (px + stage.facing * 2, py - 23), 1)
 
     # Held Sealing Sword or Active Slash Arc
     if stage.is_attacking:
@@ -248,17 +249,17 @@ def draw_player(surface: pygame.Surface, stage, cam_x: float, off_x: int, off_y:
         if hb is not None:
             sx = int(hb.left - cam_x + off_x)
             sy = int(hb.top + off_y)
-            arc_surf = pygame.Surface((hb.width, hb.height), pygame.SRCALPHA)
+            arc_surf = gfx.layer(surface, (hb.width, hb.height), pygame.SRCALPHA)
             if stage.facing >= 0:
-                pygame.draw.arc(arc_surf, (*COLOR_CYAN, 220), (-hb.width // 2, 0, int(hb.width * 1.45), hb.height), -1.1, 1.1, 7)
-                pygame.draw.arc(arc_surf, (*COLOR_WHITE, 245), (-hb.width // 2 + 2, 2, int(hb.width * 1.4), hb.height - 4), -0.95, 0.95, 3)
+                gfx.arc(arc_surf, (*COLOR_CYAN, 220), (-hb.width // 2, 0, int(hb.width * 1.45), hb.height), -1.1, 1.1, 7)
+                gfx.arc(arc_surf, (*COLOR_WHITE, 245), (-hb.width // 2 + 2, 2, int(hb.width * 1.4), hb.height - 4), -0.95, 0.95, 3)
             else:
-                pygame.draw.arc(arc_surf, (*COLOR_CYAN, 220), (0, 0, int(hb.width * 1.45), hb.height), math.pi - 1.1, math.pi + 1.1, 7)
-                pygame.draw.arc(arc_surf, (*COLOR_WHITE, 245), (2, 2, int(hb.width * 1.4), hb.height - 4), math.pi - 0.95, math.pi + 0.95, 3)
+                gfx.arc(arc_surf, (*COLOR_CYAN, 220), (0, 0, int(hb.width * 1.45), hb.height), math.pi - 1.1, math.pi + 1.1, 7)
+                gfx.arc(arc_surf, (*COLOR_WHITE, 245), (2, 2, int(hb.width * 1.4), hb.height - 4), math.pi - 0.95, math.pi + 0.95, 3)
             surface.blit(arc_surf, (sx, sy))
     else:
         sword_tip_x = px + stage.facing * 14
-        pygame.draw.line(surface, COLOR_GOLD, (px + stage.facing * 4, py - 12), (sword_tip_x, py - 22), 2)
+        gfx.line(surface, COLOR_GOLD, (px + stage.facing * 4, py - 12), (sword_tip_x, py - 22), 2)
 
 
 def draw_sixth_seal(surface: pygame.Surface, stage, cam_x: float, off_x: int, off_y: int):
@@ -269,10 +270,10 @@ def draw_sixth_seal(surface: pygame.Surface, stage, cam_x: float, off_x: int, of
     if sx < -40 or sx > INTERNAL_WIDTH + 40:
         return
 
-    halo = pygame.Surface((64, 64), pygame.SRCALPHA)
+    halo = gfx.layer(surface, (64, 64), pygame.SRCALPHA)
     alpha = int(115 + math.sin(stage.anim_time * 5.5) * 40)
-    pygame.draw.circle(halo, (165, 110, 255, alpha // 2), (32, 32), 28)
-    pygame.draw.circle(halo, (255, 220, 95, alpha), (32, 32), 18)
+    gfx.circle(halo, (165, 110, 255, alpha // 2), (32, 32), 28)
+    gfx.circle(halo, (255, 220, 95, alpha), (32, 32), 18)
     surface.blit(halo, (sx - 32, sy - 32))
 
     # 6 Orbiting cosmic light motes (signifying the Sixth Seal!)
@@ -280,10 +281,10 @@ def draw_sixth_seal(surface: pygame.Surface, stage, cam_x: float, off_x: int, of
         ang = stage.anim_time * 3.1 + i * (2.0 * math.pi / stage.SEAL_ORBIT_COUNT)
         mx = sx + int(math.cos(ang) * 21)
         my = sy + int(math.sin(ang) * 11)
-        pygame.draw.circle(surface, COLOR_GOLD if i % 2 == 0 else COLOR_CYAN, (mx, my), 2)
+        gfx.circle(surface, COLOR_GOLD if i % 2 == 0 else COLOR_CYAN, (mx, my), 2)
 
-    pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), 13, width=2)
-    pygame.draw.circle(surface, COLOR_PURPLE, (sx, sy), 9)
+    gfx.circle(surface, COLOR_GOLD, (sx, sy), 13, width=2)
+    gfx.circle(surface, COLOR_PURPLE, (sx, sy), 9)
     hex_pts = [
         (sx, sy - 7),
         (sx + 6, sy - 3),
@@ -292,8 +293,8 @@ def draw_sixth_seal(surface: pygame.Surface, stage, cam_x: float, off_x: int, of
         (sx - 6, sy + 3),
         (sx - 6, sy - 3),
     ]
-    pygame.draw.polygon(surface, COLOR_CYAN, hex_pts)
-    pygame.draw.circle(surface, COLOR_WHITE, (sx, sy), 3)
+    gfx.polygon(surface, COLOR_CYAN, hex_pts)
+    gfx.circle(surface, COLOR_WHITE, (sx, sy), 3)
 
     pill_w = 216
     pill_x = max(8, min(INTERNAL_WIDTH - pill_w - 8, sx - pill_w // 2))
@@ -308,7 +309,7 @@ def draw_sixth_seal(surface: pygame.Surface, stage, cam_x: float, off_x: int, of
         surface,
         "6o SELO COSMICO (TOQUE!)",
         pill_x + pill_w // 2,
-        sy - 38,
+        sy - 32,
         size=14,
         color=COLOR_GOLD,
         align="center",

@@ -15,6 +15,7 @@ from src.core.constants import (
     COLOR_GREEN,
 )
 from src.shared.fx.effects import ParticleEmitter
+from src.shared.render import gfx
 
 
 class FlyingSword:
@@ -147,8 +148,8 @@ class FlyingSword:
             tsx = int(tx - cam_x + off_x)
             tsy = int(ty + off_y)
             r = max(1, int((2 + level) * ratio))
-            t_surf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
-            pygame.draw.circle(t_surf, (*trail_col, int(120 * ratio)), (r + 1, r + 1), r)
+            t_surf = gfx.layer(surface, (r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+            gfx.circle(t_surf, (*trail_col, int(120 * ratio)), (r + 1, r + 1), r)
             surface.blit(t_surf, (tsx - r - 1, tsy - r - 1))
 
         # Oriented floating Sealing Sword blade + crossguard + pommel
@@ -164,7 +165,7 @@ class FlyingSword:
         blade_l = (int(sx + cos_a * 2 + perp_x * 2.5), int(sy + sin_a * 2 + perp_y * 2.5))
         blade_r = (int(sx + cos_a * 2 - perp_x * 2.5), int(sy + sin_a * 2 - perp_y * 2.5))
 
-        pygame.draw.polygon(surface, blade_col, [tip, blade_l, hilt, blade_r])
-        pygame.draw.line(surface, COLOR_WHITE, (sx, sy), tip, 1)
-        pygame.draw.line(surface, COLOR_GOLD, guard_l, guard_r, 2)
-        pygame.draw.circle(surface, COLOR_PURPLE if level < 3 else COLOR_ORANGE, hilt, 2)
+        gfx.polygon(surface, blade_col, [tip, blade_l, hilt, blade_r])
+        gfx.line(surface, COLOR_WHITE, (sx, sy), tip, 1)
+        gfx.line(surface, COLOR_GOLD, guard_l, guard_r, 2)
+        gfx.circle(surface, COLOR_PURPLE if level < 3 else COLOR_ORANGE, hilt, 2)

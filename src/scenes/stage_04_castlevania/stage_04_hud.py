@@ -17,6 +17,7 @@ from src.core.constants import (
     COLOR_LIGHT_GRAY,
     COLOR_PINK,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 from src.entities.stage_04_castlevania.stage_04_boss import CitadelWarden
 from src.entities.stage_04_castlevania.stage_04_player import CitadelPlayer
@@ -34,9 +35,9 @@ from src.systems.stage_04_castlevania.stage_04_citadel_map import (
 from src.scenes.stage_04_castlevania.stage_04_boss_renderer import draw_boss_hud
 
 
-def build_minimap_surface(level: CitadelLevelData, secret_wall_broken: bool) -> pygame.Surface:
+def build_minimap_surface(level: CitadelLevelData, secret_wall_broken: bool, target=None):
     """Pre-renders a 1px-per-tile architectural silhouette (hiding secret chamber until broken)."""
-    surf = pygame.Surface((MAP_COLS, MAP_ROWS))
+    surf = gfx.layer(target, (MAP_COLS, MAP_ROWS))
     surf.fill((14, 12, 22))
     sc1, sr1, sc2, sr2 = level.secret_alcove_bounds
 
@@ -74,18 +75,20 @@ def draw_minimap(surface: pygame.Surface, stage) -> None:
     map_y = 60
     frame = pygame.Rect(map_x - 3, map_y - 3, MAP_COLS + 6, MAP_ROWS + 6)
     TextRenderer.draw_panel(surface, frame, bg_color=(12, 10, 18), border_color=COLOR_PURPLE, border_width=1)
+    if gfx.scale_of(stage.minimap_base) != gfx.scale_of(surface):
+        stage.minimap_base = build_minimap_surface(stage.level, stage.secret_wall_broken, surface)
     surface.blit(stage.minimap_base, (map_x, map_y))
 
     # Draw Checkpoints on Mini-Map
     for cp in stage.level.checkpoints:
         col = COLOR_CYAN if cp.is_active else COLOR_GOLD
-        pygame.draw.circle(surface, col, (map_x + cp.tile_x, map_y + cp.tile_y), 2)
+        gfx.circle(surface, col, (map_x + cp.tile_x, map_y + cp.tile_y), 2)
 
     # Draw pulsing Player Marker
     ptx = max(0, min(MAP_COLS - 1, int(stage.player.x // TILE_SIZE)))
     pty = max(0, min(MAP_ROWS - 1, int((stage.player.y - 12) // TILE_SIZE)))
     marker_col = COLOR_WHITE if int(stage.anim_time * 6.0) % 2 == 0 else COLOR_CYAN
-    pygame.draw.circle(surface, marker_col, (map_x + ptx, map_y + pty), 2)
+    gfx.circle(surface, marker_col, (map_x + ptx, map_y + pty), 2)
 
 
 def draw_hud(surface: pygame.Surface, stage) -> None:
@@ -108,8 +111,8 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
         seg_y = 33
         filled = i < stage.player_hp
         seg_col = COLOR_RED if filled else (38, 28, 44)
-        pygame.draw.rect(surface, seg_col, (seg_x, seg_y, 13, 12), border_radius=2)
-        pygame.draw.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (seg_x, seg_y, 13, 12), width=1, border_radius=2)
+        gfx.rect(surface, seg_col, (seg_x, seg_y, 13, 12), border_radius=2)
+        gfx.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (seg_x, seg_y, 13, 12), width=1, border_radius=2)
 
     # State tag beside HP bar (+ Double Jump Relic badge once unlocked!)
     state_col = COLOR_CYAN if (stage.player.is_dashing or stage.player.is_dash_jumping) else COLOR_LIGHT_GRAY
@@ -122,7 +125,7 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
             border_color=COLOR_CYAN,
             border_width=1,
         )
-        TextRenderer.draw_text(surface, "★ PULO DUPLO", 280, 15, size=11, color=COLOR_CYAN, align="center")
+        TextRenderer.draw_text(surface, "★ PULO DUPLO", 280, 21, size=11, color=COLOR_CYAN, align="center")
 
     # 2. Top-Right Live 3-Hit Combo Gauge
     combo_x = INTERNAL_WIDTH - 196
@@ -133,7 +136,7 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
         border_color=COLOR_GOLD if stage.player.combo_step == CitadelPlayer.COMBO_CUT_3 else COLOR_MID_GRAY,
         border_width=1,
     )
-    TextRenderer.draw_text(surface, "COMBO DE ESPADA", combo_x + 92, 14, size=11, color=COLOR_LIGHT_GRAY, align="center")
+    TextRenderer.draw_text(surface, "COMBO DE ESPADA", combo_x + 92, 20, size=11, color=COLOR_LIGHT_GRAY, align="center")
 
     active_step = stage.player.combo_step
     chained_step = stage.player.last_ground_cut if stage.player.combo_window_timer > 0 else 0
@@ -147,9 +150,9 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
         is_lit = (active_step == step_id) or (chained_step >= step_id and active_step == 0)
         fill = col if is_lit else (32, 28, 44)
         txt_col = COLOR_BLACK if is_lit else COLOR_MID_GRAY
-        pygame.draw.rect(surface, fill, (bx, by, 44, 17), border_radius=3)
-        pygame.draw.rect(surface, col if is_lit else COLOR_DARK_GRAY, (bx, by, 44, 17), width=1, border_radius=3)
-        TextRenderer.draw_text(surface, label, bx + 22, by + 2, size=11, color=txt_col, align="center")
+        gfx.rect(surface, fill, (bx, by, 44, 17), border_radius=3)
+        gfx.rect(surface, col if is_lit else COLOR_DARK_GRAY, (bx, by, 44, 17), width=1, border_radius=3)
+        TextRenderer.draw_text(surface, label, bx + 22, by + 9, size=11, color=txt_col, align="center", shadow=not is_lit)
 
     # 3. Architectural Mini-Map (hidden during active Boss Duel) or Boss HP Bar
     boss_hud_visible = stage.boss.state not in (CitadelWarden.STATE_DORMANT, CitadelWarden.STATE_DEFEATED)
@@ -169,7 +172,7 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
             border_color=stage.banner_color,
             border_width=1,
         )
-        TextRenderer.draw_text(surface, stage.banner_text, INTERNAL_WIDTH // 2, banner_y + 6, size=13, color=stage.banner_color, align="center")
+        TextRenderer.draw_text(surface, stage.banner_text, INTERNAL_WIDTH // 2, banner_y + 12, size=13, color=stage.banner_color, align="center")
 
     # 5. Bottom Controls Bar
     TextRenderer.draw_panel(
@@ -180,12 +183,12 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
         border_width=1,
     )
     hint = "[SETAS] Mover  [Z] Pulo/Wall-Jump  [▼+Z] Descer  [X] Combo/Giro  [A] Dash  [R] Checkpoint  [ESC] Menu"
-    TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 17, size=11, color=COLOR_LIGHT_GRAY, align="center")
+    TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 12, size=11, color=COLOR_LIGHT_GRAY, align="center")
 
 
 def draw_victory_screen(surface: pygame.Surface) -> None:
     """Renders celebratory Gothic Victory overlay upon claiming the Fourth Cosmic Seal."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((14, 10, 22, 180))
     surface.blit(overlay, (0, 0))
 
@@ -231,7 +234,7 @@ def draw_victory_screen(surface: pygame.Surface) -> None:
 
 def draw_game_over(surface: pygame.Surface, active_checkpoint_name: str) -> None:
     """Renders Game Over overlay offering instant respawn at the last Checkpoint."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((16, 10, 22, 185))
     surface.blit(overlay, (0, 0))
 

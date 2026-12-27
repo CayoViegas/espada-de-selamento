@@ -3,9 +3,11 @@ Global game constants for The Sealing Sword.
 Defines internal retro resolution, display settings, and the base color palette.
 """
 
-# Native internal retro resolution (16:9 widescreen)
+# Logical resolution (16:9 widescreen) used by all game coordinates
 INTERNAL_WIDTH = 640
 INTERNAL_HEIGHT = 360
+# Physical pixels per logical unit on the engine canvas (1280x720)
+RENDER_SCALE = 2
 
 # Default window settings
 WINDOW_WIDTH = 1280

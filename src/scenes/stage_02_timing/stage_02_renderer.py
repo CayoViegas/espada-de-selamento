@@ -17,6 +17,7 @@ from src.core.constants import (
     COLOR_LIGHT_GRAY,
     COLOR_BLUE,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -25,8 +26,8 @@ def draw_background(surface: pygame.Surface, ground_y: float, off_x: int, off_y:
     surface.fill((12, 14, 24))
 
     # Crescent Moon
-    pygame.draw.circle(surface, (230, 225, 205), (510 + off_x, 65 + off_y), 26)
-    pygame.draw.circle(surface, (12, 14, 24), (501 + off_x, 60 + off_y), 24)
+    gfx.circle(surface, (230, 225, 205), (510 + off_x, 65 + off_y), 26)
+    gfx.circle(surface, (12, 14, 24), (501 + off_x, 60 + off_y), 24)
 
     # Distant mountain silhouettes
     pts = [
@@ -37,7 +38,7 @@ def draw_background(surface: pygame.Surface, ground_y: float, off_x: int, off_y:
         (530 + off_x, 200),
         (INTERNAL_WIDTH, ground_y),
     ]
-    pygame.draw.polygon(surface, (24, 28, 42), pts)
+    gfx.polygon(surface, (24, 28, 42), pts)
 
 
 def draw_pillars(surface: pygame.Surface, ground_y: float, off_x: int, off_y: int):
@@ -48,22 +49,22 @@ def draw_pillars(surface: pygame.Surface, ground_y: float, off_x: int, off_y: in
     ]
     for pillar in pillars:
         draw_p = pillar.move(off_x, off_y)
-        pygame.draw.rect(surface, (45, 50, 70), draw_p)
-        pygame.draw.rect(surface, (30, 35, 50), draw_p, width=2)
+        gfx.rect(surface, (45, 50, 70), draw_p)
+        gfx.rect(surface, (30, 35, 50), draw_p, width=2)
         # Carved runes on stone pillar
         for y_r in range(draw_p.top + 25, draw_p.bottom - 20, 30):
-            pygame.draw.line(surface, (60, 95, 130), (draw_p.left + 8, y_r), (draw_p.right - 8, y_r), 2)
+            gfx.line(surface, (60, 95, 130), (draw_p.left + 8, y_r), (draw_p.right - 8, y_r), 2)
 
 
 def draw_ground(surface: pygame.Surface, ground_y: float, off_y: int):
     """Draws the ground stone slab floor."""
     ground_screen_y = int(ground_y + off_y)
-    pygame.draw.rect(
+    gfx.rect(
         surface,
         (22, 25, 35),
         (0, ground_screen_y, INTERNAL_WIDTH, INTERNAL_HEIGHT - ground_screen_y),
     )
-    pygame.draw.line(surface, (70, 80, 110), (0, ground_screen_y), (INTERNAL_WIDTH, ground_screen_y), 3)
+    gfx.line(surface, (70, 80, 110), (0, ground_screen_y), (INTERNAL_WIDTH, ground_screen_y), 3)
 
 
 def draw_walk_player(surface: pygame.Surface, stage, off_x: int, off_y: int):
@@ -108,8 +109,8 @@ def draw_duel_player(surface: pygame.Surface, stage, off_x: int, off_y: int):
 def _render_hero_sprite(surface: pygame.Surface, stage, px: int, py: int, crouch_ratio: float):
     # Shadow
     shadow_w = 36 if crouch_ratio < 0.5 else 44
-    shadow_surf = pygame.Surface((shadow_w, 10), pygame.SRCALPHA)
-    pygame.draw.ellipse(shadow_surf, (0, 0, 0, 110), (0, 0, shadow_w, 10))
+    shadow_surf = gfx.layer(surface, (shadow_w, 10), pygame.SRCALPHA)
+    gfx.ellipse(shadow_surf, (0, 0, 0, 110), (0, 0, shadow_w, 10))
     surface.blit(shadow_surf, (px - shadow_w // 2, int(stage.GROUND_Y - 4)))
 
     # Height adjusting for crouching/ducking
@@ -119,8 +120,8 @@ def _render_hero_sprite(surface: pygame.Surface, stage, px: int, py: int, crouch
     # Cape & Tunic
     tunic_color = COLOR_CYAN if stage.is_parrying else COLOR_BLUE
     tunic_rect = pygame.Rect(px - stage.PLAYER_WIDTH // 2, top_y + 16, stage.PLAYER_WIDTH, curr_h - 16)
-    pygame.draw.rect(surface, tunic_color, tunic_rect, border_radius=4)
-    pygame.draw.rect(surface, COLOR_WHITE, tunic_rect, width=2, border_radius=4)
+    gfx.rect(surface, tunic_color, tunic_rect, border_radius=4)
+    gfx.rect(surface, COLOR_WHITE, tunic_rect, width=2, border_radius=4)
 
     # Hero Cape
     cape_pts = [
@@ -129,36 +130,36 @@ def _render_hero_sprite(surface: pygame.Surface, stage, px: int, py: int, crouch
         (px - 4, py - 2),
         (px - 2, top_y + 20),
     ]
-    pygame.draw.polygon(surface, (30, 45, 90), cape_pts)
+    gfx.polygon(surface, (30, 45, 90), cape_pts)
 
     # Head & Eyes
     head_radius = 11
     head_center = (px, top_y + 11)
-    pygame.draw.circle(surface, (235, 205, 175), head_center, head_radius)
+    gfx.circle(surface, (235, 205, 175), head_center, head_radius)
     # Eye facing right
-    pygame.draw.circle(surface, COLOR_WHITE, (px + 4, top_y + 10), 3)
-    pygame.draw.circle(surface, COLOR_BLACK, (px + 5, top_y + 10), 1)
+    gfx.circle(surface, COLOR_WHITE, (px + 4, top_y + 10), 3)
+    gfx.circle(surface, COLOR_BLACK, (px + 5, top_y + 10), 1)
 
     # Parry Guard Stance
     if stage.is_parrying:
         guard_rect = pygame.Rect(px + 10, top_y + 4, 18, curr_h)
-        glow_surf = pygame.Surface((guard_rect.width + 16, guard_rect.height + 16), pygame.SRCALPHA)
-        pygame.draw.rect(
+        glow_surf = gfx.layer(surface, (guard_rect.width + 16, guard_rect.height + 16), pygame.SRCALPHA)
+        gfx.rect(
             glow_surf,
             (60, 200, 220, 160),
             (0, 0, guard_rect.width + 16, guard_rect.height + 16),
             border_radius=6,
         )
         surface.blit(glow_surf, (guard_rect.left - 8, guard_rect.top - 8))
-        pygame.draw.rect(surface, COLOR_WHITE, guard_rect, width=2, border_radius=4)
+        gfx.rect(surface, COLOR_WHITE, guard_rect, width=2, border_radius=4)
 
     # Sword Attack Arc
     if stage.is_attacking:
         arc_w = stage.SWORD_REACH
         arc_h = 70
-        arc_surf = pygame.Surface((arc_w, arc_h), pygame.SRCALPHA)
+        arc_surf = gfx.layer(surface, (arc_w, arc_h), pygame.SRCALPHA)
         arc_col = (255, 220, 80, 230) if stage.boss.is_staggered else (150, 230, 255, 230)
-        pygame.draw.arc(arc_surf, arc_col, (0, 0, arc_w, arc_h), -math.pi / 2, math.pi / 2, 4)
+        gfx.arc(arc_surf, arc_col, (0, 0, arc_w, arc_h), -math.pi / 2, math.pi / 2, 4)
         surface.blit(arc_surf, (px + 10, top_y))
 
 
@@ -217,9 +218,9 @@ def draw_cosmic_seal(
     bob = math.sin(pygame.time.get_ticks() / 200.0) * 5
     seal_y = int(ground_y - 50 + bob + off_y)
 
-    pygame.draw.circle(surface, COLOR_GOLD, (seal_x, seal_y), 16, width=3)
-    pygame.draw.circle(surface, COLOR_PURPLE, (seal_x, seal_y), 10)
-    pygame.draw.circle(surface, COLOR_CYAN, (seal_x, seal_y), 5)
+    gfx.circle(surface, COLOR_GOLD, (seal_x, seal_y), 16, width=3)
+    gfx.circle(surface, COLOR_PURPLE, (seal_x, seal_y), 10)
+    gfx.circle(surface, COLOR_CYAN, (seal_x, seal_y), 5)
 
     if not seal_collected:
         TextRenderer.draw_text(
@@ -280,7 +281,7 @@ def draw_victory_screen(surface: pygame.Surface, seal_collected: bool):
 
 def draw_game_over_screen(surface: pygame.Surface):
     """Draws the game-over dimmed overlay and quick-retry prompt."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((15, 10, 22, 190))
     surface.blit(overlay, (0, 0))
 

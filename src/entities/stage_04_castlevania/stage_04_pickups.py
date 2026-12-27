@@ -17,6 +17,7 @@ from src.core.constants import (
     COLOR_ORANGE,
     COLOR_PINK,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -83,21 +84,21 @@ class TrainingDummy:
             return
 
         # Wooden post & crossbar
-        pygame.draw.rect(surface, (85, 58, 40), (dx - 3, dy - self.HEIGHT, 6, self.HEIGHT))
-        pygame.draw.rect(surface, (85, 58, 40), (dx - 12, dy - 24, 24, 4))
+        gfx.rect(surface, (85, 58, 40), (dx - 3, dy - self.HEIGHT, 6, self.HEIGHT))
+        gfx.rect(surface, (85, 58, 40), (dx - 12, dy - 24, 24, 4))
 
         # Armored torso dummy
         body_col = COLOR_WHITE if self.flash_timer > 0 else (110, 95, 85)
         border_col = COLOR_GOLD if self.flash_timer > 0 else (55, 45, 40)
         torso = pygame.Rect(dx - 8, dy - 26, 16, 16)
-        pygame.draw.rect(surface, body_col, torso, border_radius=3)
-        pygame.draw.rect(surface, border_col, torso, width=1, border_radius=3)
+        gfx.rect(surface, body_col, torso, border_radius=3)
+        gfx.rect(surface, border_col, torso, width=1, border_radius=3)
 
         # Helmet head
         head_col = COLOR_WHITE if self.flash_timer > 0 else (130, 120, 125)
-        pygame.draw.circle(surface, head_col, (dx, dy - 31), 6)
-        pygame.draw.circle(surface, border_col, (dx, dy - 31), 6, width=1)
-        pygame.draw.line(surface, COLOR_BLACK, (dx - 4, dy - 31), (dx + 4, dy - 31), 2)
+        gfx.circle(surface, head_col, (dx, dy - 31), 6)
+        gfx.circle(surface, border_col, (dx, dy - 31), 6, width=1)
+        gfx.rect(surface, COLOR_BLACK, (dx - 4, dy - 31, 9, 2))
 
         if self.total_hits_in_chain > 0:
             label = f"{self.total_hits_in_chain} HITS ({self.total_damage_in_chain} DANO)"
@@ -153,9 +154,9 @@ class CitadelProjectile:
             return
 
         pulse = int(math.sin(self.anim_time * 24.0) * 1.5)
-        pygame.draw.circle(surface, COLOR_ORANGE, (sx, sy), self.RADIUS + 2 + pulse)
-        pygame.draw.circle(surface, COLOR_RED, (sx, sy), self.RADIUS)
-        pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), 2)
+        gfx.circle(surface, COLOR_ORANGE, (sx, sy), self.RADIUS + 2 + pulse)
+        gfx.circle(surface, COLOR_RED, (sx, sy), self.RADIUS)
+        gfx.circle(surface, COLOR_GOLD, (sx, sy), 2)
 
 
 class HeartPickup:
@@ -232,14 +233,14 @@ class HeartPickup:
         if cx < -16 or cx > INTERNAL_WIDTH + 16 or cy < -16 or cy > INTERNAL_HEIGHT + 16:
             return
 
-        glow = pygame.Surface((20, 20), pygame.SRCALPHA)
-        pygame.draw.circle(glow, (255, 80, 110, 80), (10, 10), 9)
+        glow = gfx.layer(surface, (20, 20), pygame.SRCALPHA)
+        gfx.circle(glow, (255, 80, 110, 80), (10, 10), 9)
         surface.blit(glow, (cx - 10, cy - 10))
 
-        pygame.draw.circle(surface, COLOR_RED, (cx - 3, cy - 1), 3)
-        pygame.draw.circle(surface, COLOR_RED, (cx + 3, cy - 1), 3)
-        pygame.draw.polygon(surface, COLOR_RED, [(cx - 6, cy), (cx + 6, cy), (cx, cy + 6)])
-        pygame.draw.circle(surface, COLOR_PINK, (cx - 3, cy - 2), 1)
+        gfx.circle(surface, COLOR_RED, (cx - 3, cy - 1), 3)
+        gfx.circle(surface, COLOR_RED, (cx + 3, cy - 1), 3)
+        gfx.polygon(surface, COLOR_RED, [(cx - 6, cy), (cx + 6, cy), (cx, cy + 6)])
+        gfx.circle(surface, COLOR_PINK, (cx - 3, cy - 2), 1)
 
 
 class DoubleJumpPickup:
@@ -322,23 +323,23 @@ class DoubleJumpPickup:
         if rx < -40 or rx > INTERNAL_WIDTH + 40 or ry < -40 or ry > INTERNAL_HEIGHT + 40:
             return
 
-        halo = pygame.Surface((42, 42), pygame.SRCALPHA)
+        halo = gfx.layer(surface, (42, 42), pygame.SRCALPHA)
         alpha = int(105 + math.sin(self.anim_time * 6.0) * 35)
-        pygame.draw.circle(halo, (70, 225, 255, alpha), (21, 21), 19)
-        pygame.draw.circle(halo, (255, 215, 90, alpha // 2), (21, 21), 12)
+        gfx.circle(halo, (70, 225, 255, alpha), (21, 21), 19)
+        gfx.circle(halo, (255, 215, 90, alpha // 2), (21, 21), 12)
         surface.blit(halo, (rx - 21, ry - 21))
 
         wing_flap = int(math.sin(self.anim_time * 8.5) * 2)
         left_wing = [(rx - 2, ry + 2), (rx - 13, ry - 5 - wing_flap), (rx - 10, ry + 4), (rx - 4, ry + 5)]
         right_wing = [(rx + 2, ry + 2), (rx + 13, ry - 5 - wing_flap), (rx + 10, ry + 4), (rx + 4, ry + 5)]
-        pygame.draw.polygon(surface, COLOR_CYAN, left_wing)
-        pygame.draw.polygon(surface, COLOR_CYAN, right_wing)
-        pygame.draw.polygon(surface, COLOR_WHITE, left_wing, width=1)
-        pygame.draw.polygon(surface, COLOR_WHITE, right_wing, width=1)
+        gfx.polygon(surface, COLOR_CYAN, left_wing)
+        gfx.polygon(surface, COLOR_CYAN, right_wing)
+        gfx.polygon(surface, COLOR_WHITE, left_wing, width=1)
+        gfx.polygon(surface, COLOR_WHITE, right_wing, width=1)
 
         core = [(rx, ry - 6), (rx + 5, ry), (rx, ry + 6), (rx - 5, ry)]
-        pygame.draw.polygon(surface, COLOR_GOLD, core)
-        pygame.draw.circle(surface, COLOR_WHITE, (rx, ry), 2)
+        gfx.polygon(surface, COLOR_GOLD, core)
+        gfx.circle(surface, COLOR_WHITE, (rx, ry), 2)
 
 
 class GothicCandle:
@@ -375,16 +376,16 @@ class GothicCandle:
 
         # Subtle warm flickering halo
         flicker = math.sin(self.anim_time * 15.0) * 2.0
-        halo = pygame.Surface((28, 28), pygame.SRCALPHA)
-        pygame.draw.circle(halo, (255, 175, 50, 55), (14, 14), 12)
+        halo = gfx.layer(surface, (28, 28), pygame.SRCALPHA)
+        gfx.circle(halo, (255, 175, 50, 55), (14, 14), 12)
         surface.blit(halo, (cx - 14, cy - 30))
 
         # Iron sconce bracket & white wax candle
-        pygame.draw.line(surface, (110, 95, 70), (cx, cy - 4), (cx, cy - 12), 2)
-        pygame.draw.line(surface, COLOR_GOLD, (cx - 5, cy - 11), (cx + 5, cy - 11), 2)
-        pygame.draw.rect(surface, (235, 228, 210), (cx - 2, cy - 18, 4, 7))
+        gfx.rect(surface, (110, 95, 70), (cx, cy - 12, 2, 9))
+        gfx.rect(surface, COLOR_GOLD, (cx - 5, cy - 11, 11, 2))
+        gfx.rect(surface, (235, 228, 210), (cx - 2, cy - 18, 4, 7))
 
         # Flame
         flame_pts = [(cx - 3, cy - 18), (cx, cy - 26 - int(flicker)), (cx + 3, cy - 18)]
-        pygame.draw.polygon(surface, COLOR_ORANGE, flame_pts)
-        pygame.draw.circle(surface, COLOR_GOLD, (cx, cy - 20), 2)
+        gfx.polygon(surface, COLOR_ORANGE, flame_pts)
+        gfx.circle(surface, COLOR_GOLD, (cx, cy - 20), 2)

@@ -4,6 +4,7 @@ Controls transitions with smooth visual fades and strictly isolates stage module
 """
 import pygame
 from src.core.constants import INTERNAL_WIDTH, INTERNAL_HEIGHT
+from src.shared.render import gfx
 
 class SceneManager:
     STATE_ACTIVE = 0
@@ -25,8 +26,7 @@ class SceneManager:
         # Transition state
         self.transition_state = self.STATE_ACTIVE
         self.fade_alpha = self.MIN_ALPHA
-        self.fade_surface = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT))
-        self.fade_surface.fill((0, 0, 0))
+        self.fade_surface = None  # built on demand to match the draw target
 
     def register_stage(self, stage_id: str, stage_class):
         """Registers a stage class under a unique identifier."""
@@ -86,5 +86,8 @@ class SceneManager:
 
         # Draw fade overlay if transitioning
         if self.fade_alpha > self.MIN_ALPHA:
+            if self.fade_surface is None or gfx.scale_of(self.fade_surface) != gfx.scale_of(surface):
+                self.fade_surface = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT))
+                self.fade_surface.fill((0, 0, 0))
             self.fade_surface.set_alpha(int(self.fade_alpha))
             surface.blit(self.fade_surface, (0, 0))
