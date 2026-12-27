@@ -21,3 +21,6 @@ Thumbs.db
 
 # Documents
 GAME_IDEA.txt
+
+# Claude Code local settings
+.claude/settings.local.json

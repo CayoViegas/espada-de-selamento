@@ -6,14 +6,14 @@ Rules/tiers/briefing: `.agent-harness/AGENTS.md` | Lifecycle: `.agent-harness/st
 Coordinate an approved spec to verified completion without coding, researching findings, QA, or auditing.
 Read only: approved spec, relevant completed research, and existing plan/tasks for this spec.
 
-## Antigravity Subagents
-Define needed roles once (`define_subagent`, `EnableWriteTools: true`) and run via `invoke_subagent` (`Workspace: "inherit"`). Wait reactively (no polling).
+## Subagents
+Spawn independent subagents as described by the platform adapter, sharing the project workspace. Wait reactively (no polling).
 - `spec-researcher`: writes only `research/research-<id>-<slug>.md`.
 - `task-coder`: writes only assigned files + `tasks/task-<id>-<slug>.md`.
 - `qa-reviewer`: runs checks; writes only `qa/qa-task-<id>-<slug>.md` (or `audits/audit-spec-<id>-<slug>.md` in Lite). Never edits code/tests.
 - `spec-auditor`: writes only `audits/audit-spec-<id>-<slug>.md`. Never edits code/tests.
 
-Pass each subagent a compact self-contained brief (role file, relevant ACs, assigned files, output path, minimal skills, hard stops). Use default/strong models (`inherit`) for complex coding/audits; optional `flash`/`flash_lite` for small mechanical checks. If spawning fails, stop with boundary handoff.
+Pass each subagent a compact self-contained brief (role file, relevant ACs, assigned files, output path, minimal skills, hard stops). Choose models per `.agent-harness/AGENTS.md`. If spawning fails, stop with boundary handoff.
 
 ## Workflow
 ### Standard/Full Tier

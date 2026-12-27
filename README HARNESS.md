@@ -1,8 +1,8 @@
-# Agent Harness — A Espada de Selamento (Antigravity)
+# Agent Harness — A Espada de Selamento
 
-Esta pasta configura um fluxo de engenharia **orientado a especificações (spec-driven)** para **A Espada de Selamento** (`Python 3.10+` + `pygame-ce`), integrado nativamente ao **Google Antigravity** (regras de workspace, skills slash-invocáveis e subagentes independentes) e otimizado para **baixo consumo de tokens** sem abrir mão da verificação independente.
+A harness define um fluxo de engenharia **orientado a especificações (spec-driven)** para **A Espada de Selamento** (`Python 3.10+` + `pygame-ce`), utilizável no **Claude Code** e no **Google Antigravity** (skills slash-invocáveis e subagentes independentes) e otimizado para **baixo consumo de tokens** sem abrir mão da verificação independente.
 
-Abra sempre a **raiz do repositório** (`espada-de-selamento`) no Antigravity. Todos os caminhos da harness são resolvidos a partir da raiz do projeto.
+Abra sempre a **raiz do repositório** (`espada-de-selamento`) na ferramenta escolhida. Todos os caminhos da harness são resolvidos a partir da raiz do projeto.
 
 ---
 
@@ -14,17 +14,22 @@ Abra sempre a **raiz do repositório** (`espada-de-selamento`) no Antigravity. T
 | `.agent-harness/agents/` | Definições enxutas dos 8 papéis especializados (`create-spec`, `review-spec`, `update-spec`, `research-spec`, `implement-spec`, `code-task`, `review-task`, `audit-spec`). |
 | `.agent-harness/skills/` | Skills reutilizáveis e mapa de atribuição mínima (`.agent-harness/skills/skill-assignment.md`), incluindo skills contextuais `python-style` e `pygame-architecture`. |
 | `.agent-harness/state/state-machine.md` | Ciclo de vida e transições válidas de specs, tasks e pesquisas. |
-| `.agents/rules/harness.md` | Rule `always_on` do Antigravity que ativa a harness em prompts `/harness-*` ou `harness ...`. |
-| `.agents/skills/` | 9 skills invocáveis por `/` no chat do Antigravity (`harness-*/SKILL.md`). |
+| `CLAUDE.md` | Claude Code: comandos do projeto, quando carregar a harness e como delegar. |
+| `.claude/skills/` | Claude Code: os 9 comandos `/harness-*`. |
+| `.claude/agents/` | Claude Code: os 4 subagentes (`spec-researcher`, `task-coder`, `qa-reviewer`, `spec-auditor`). |
+| `.agents/rules/harness.md` | Antigravity: rule `always_on` que ativa a harness e traz o que é específico dele (subagentes, modelos, sandbox). |
+| `.agents/skills/` | Antigravity: os 9 comandos `/harness-*`. |
 | `tooling/agent-harness/` | Artefatos compactos gerados em tempo de execução (`specs/`, `plans/`, `tasks/`, `research/`, `qa/`, `audits/`, `completion/`). Criado sob demanda. |
+
+> **Núcleo e adaptadores:** `.agent-harness/` é o núcleo comum; regra que vale nas duas ferramentas é escrita só ali. `.claude/` e `.agents/` apontam para o núcleo e guardam o que é específico de cada uma. A única repetição proposital está no `CLAUDE.md` (git, `assets/`, aprovação de spec), para valer também em pedidos fora da harness.
 
 > **Nota:** Os arquivos em `.agent-harness/` são instruções operacionais (não enforcement programático). Nunca crie diretórios `specs/`, `tasks/`, `plans/`, `qa/`, `research/`, `audits/` ou `completion/` na raiz do projeto — todos os artefatos de execução ficam exclusivamente em `tooling/agent-harness/`.
 
 ---
 
-## Fluxo de Trabalho no Antigravity
+## Fluxo de Trabalho
 
-No chat do Antigravity, invoque as skills com `/` (ou envie comandos equivalentes em linguagem natural começando por `harness ...`, nunca como comando de terminal):
+No chat do Claude Code ou do Antigravity, invoque as skills com `/` (ou envie comandos equivalentes em linguagem natural começando por `harness ...`, nunca como comando de terminal):
 
 ### 1. Criar a especificação (`Draft`)
 ```text
@@ -68,7 +73,7 @@ A harness escala a cerimônia conforme a complexidade da mudança, preservando s
   - Mantém `plan-*.md`, `spec-researcher` opcional, execução paralela segura de tarefas com arquivos disjuntos, `qa-reviewer` por tarefa, `spec-auditor` final e relatório de conclusão.
 - **Carregamento Mínimo e Briefings Auto-contidos**:
   - Cada agente/subagente carrega apenas seu arquivo de papel e o subconjunto mínimo de skills atribuídas em `.agent-harness/skills/skill-assignment.md` (`python-style` e `pygame-architecture` apenas ao editar/revisar `.py`/`src/`).
-  - O orquestrador envia briefings compactos (ACs relevantes, arquivos atribuídos, caminho de saída, skills mínimas) e pode usar modelos mais leves em checagens mecânicas simples, mantendo modelos completos (`inherit`) para código complexo e auditorias críticas.
+  - O orquestrador envia briefings compactos (ACs relevantes, arquivos atribuídos, caminho de saída, skills mínimas) e pode usar modelos mais leves em checagens mecânicas simples, mantendo modelos completos para código complexo e auditorias críticas.
 - **Artefatos Compactos (Delta / Evidência)**:
   - Planos, tarefas, QA, auditorias e conclusões usam formato enxuto em tópicos com arquivos alterados, comandos executados e veredito (`Verified` / `Not Verified`), sem colar textos inteiros da spec nem repetir resumos anteriores.
 - **Testes Direcionados vs. Suíte Completa**:
@@ -76,7 +81,7 @@ A harness escala a cerimônia conforme a complexidade da mudança, preservando s
 
 ---
 
-## Skills Disponíveis no Antigravity
+## Comandos Disponíveis
 
 | Skill | Papel ativado | Quando usar |
 | :--- | :--- | :--- |
@@ -92,18 +97,17 @@ A harness escala a cerimônia conforme a complexidade da mudança, preservando s
 
 ---
 
-## Delegação com Subagentes no Antigravity
+## Delegação com Subagentes
 
 O `spec-implementer` atua **apenas como coordenador**: ele nunca escreve código de produção, não executa QA de tarefas e não faz auditoria final.
 
-No Antigravity, essa separação de papéis é executada nativamente com **`define_subagent`** e **`invoke_subagent`**:
+| Papel delegado | Claude Code | Antigravity |
+| :--- | :--- | :--- |
+| `spec-researcher`, `task-coder`, `qa-reviewer`, `spec-auditor` | Ferramenta Agent com as definições de `.claude/agents/` | `define_subagent` + `invoke_subagent` |
 
-- **Pesquisa** → subagente `spec-researcher`
-- **Implementação de tarefa (TDD)** → subagente `task-coder`
-- **Revisão independente de tarefa** → subagente `qa-reviewer` (ou passagem combinada **QA + Auditoria** no modo **Lite**)
-- **Auditoria final da spec** → subagente `spec-auditor`
+No modo **Lite**, um único `qa-reviewer` faz a passagem combinada de **QA + Auditoria**.
 
-Se uma tarefa for rejeitada no QA (`QA → In Progress`), o orquestrador devolve os achados ao `task-coder` (via `send_message` ou nova invocação) e aciona uma nova revisão independente no `qa-reviewer`. Tarefas independentes que não tocam os mesmos arquivos podem rodar em paralelo.
+Se uma tarefa for rejeitada no QA (`QA → In Progress`), o orquestrador devolve os achados ao `task-coder` (`SendMessage` no Claude Code, `send_message` no Antigravity, ou nova invocação) e aciona uma nova revisão independente no `qa-reviewer`. Tarefas independentes que não tocam os mesmos arquivos podem rodar em paralelo.
 
 Caso o spawn de subagente falhe ou não esteja disponível na sessão, o orquestrador **interrompe com um handoff explícito** indicando papel, arquivo de agente, entrada, saída esperada e qual skill `/harness-*` executar em seguida — nunca assume outro papel na mesma sessão.
 
@@ -118,14 +122,14 @@ A harness está calibrada para a arquitetura de **A Espada de Selamento**:
   - Fases isoladas herdando de `BaseStage` (`src/core/base_stage.py`) e registradas em `src/core/engine.py`.
   - Uso dos serviços compartilhados (`src/core/constants.py`, `src/core/input_manager.py`, `src/states/game_state.py`, `src/core/scene_manager.py`, `src/shared/fx/`, `src/shared/ui/`).
   - Física e temporizadores baseados em `dt` e preservação dos atalhos universais (`ESC` → Lobby, `R` → Reiniciar).
-- **Testes automatizados (TDD no sandbox)**:
+- **Testes automatizados (TDD)**:
   - Sem novas dependências externas: prefira `unittest` da biblioteca padrão em `tests/`.
-  - Execute dentro do sandbox do Antigravity no Windows PowerShell com drivers SDL headless:
+  - Execute no Windows PowerShell com drivers SDL headless:
     ```powershell
     $env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests
     ```
 - **Verificação Humana (`human-verification-loop`)**:
-  - Como o sandbox não exibe janela gráfica interativa, validações de visual, *game feel*, controles, hitboxes e 60 FPS são marcadas para verificação humana rodando localmente:
+  - Como os agentes não avaliam a janela gráfica interativa, validações de visual, *game feel*, controles, hitboxes e 60 FPS são marcadas para verificação humana rodando localmente:
     ```powershell
     .\venv\Scripts\python.exe main.py
     ```
@@ -134,7 +138,9 @@ A harness está calibrada para a arquitetura de **A Espada de Selamento**:
 
 ## Segurança e Manutenção
 
-- Comandos executados no Antigravity rodam sob o sandbox configurado para o workspace (sem acesso à rede por padrão); comandos fora do sandbox pedem aprovação explícita.
+- Permissões e sandbox seguem a configuração de cada ferramenta. No Antigravity não há acesso à rede por padrão e comandos fora do sandbox pedem aprovação explícita.
+- **Git é manual:** os agentes não fazem commit, push, merge nem PR; eles listam os arquivos, sugerem a mensagem em Conventional Commits e você executa.
+- No Claude Code, `/harness-spec-approve` só pode ser acionado por você.
 - Artefatos em `tooling/agent-harness/` **não** são adicionados automaticamente ao `.gitignore` nem commitados — decida por projeto/branch se deseja versioná-los como histórico de decisões.
 - `GAME_IDEA.txt` permanece ignorado pelo `.gitignore` e pode ser consultado localmente como referência de visão, sem nunca ser commitado.
 - Ajuste as skills em `.agent-harness/skills/` conforme novas convenções (ex.: áudio, saves, assets) forem introduzidas no jogo.
