@@ -8,6 +8,7 @@ from src.systems.stage_07_void_cave.stage_07_dialogue import InscriptionReader
 from src.systems.stage_07_void_cave.stage_07_exploration import (
     Stage07Exploration,
     determine_contact_advantage,
+    determine_strike_advantage,
 )
 
 
@@ -379,6 +380,71 @@ class TestStage07ExplorationAndInteractions(unittest.TestCase):
         events5 = exp5.trigger_player_strike(self.player)
         self.assertTrue(any(e.kind == "auto_win" for e in events5))
         self.assertFalse(easy.alive)
+
+    def test_boss_cannot_be_back_attacked_or_flanked_for_player_advantage(self) -> None:
+        exp = Stage07Exploration(self.catalog, rng=_FixedSequenceRng(floats=[0.95]))
+        exp.transition_to_room("sala_5_camara_chefe", 100.0, 180.0)
+        boss = exp.current_enemies[0]
+        self.assertTrue(boss.is_boss)
+        boss.x = 350.0
+        boss.y = 180.0
+        boss.facing_x = -1.0
+        boss.facing_y = 0.0
+
+        # Back and side angles must still yield neutral for boss
+        self.assertEqual(determine_strike_advantage(376.0, 180.0, boss), "neutral")
+        self.assertEqual(determine_strike_advantage(350.0, 156.0, boss), "neutral")
+        self.assertEqual(
+            determine_contact_advantage(376.0, 180.0, (-1.0, 0.0), boss),
+            "neutral",
+        )
+
+        # Sword strike from behind boss triggers combat in neutral initiative
+        exp.player_x = 374.0
+        exp.player_y = 180.0
+        exp.player_facing = (-1.0, 0.0)
+        events = exp.trigger_player_strike(self.player)
+        combat_ev = next((e for e in events if e.kind == "combat_triggered"), None)
+        self.assertIsNotNone(combat_ev)
+        self.assertEqual(combat_ev.advantage, "neutral")
+
+        # Direct body contact with boss also yields neutral (never enemy_advantage)
+        exp.strike_cooldown = 0.0
+        exp.strike_timer = 0.0
+        exp.player_x = boss.x - 10.0
+        exp.player_y = boss.y
+        contact_events = exp.update(0.05, 0.0, 0.0, self.player)
+        contact_ev = next((e for e in contact_events if e.kind == "combat_triggered"), None)
+        self.assertIsNotNone(contact_ev)
+        self.assertEqual(contact_ev.advantage, "neutral")
+
+    def test_entering_boss_room_emits_boss_intro_only_while_boss_alive(self) -> None:
+        # Walk from Sala 4 east exit into Sala 5 while boss is alive
+        self.exploration.transition_to_room("sala_4_antecamara_selo", 604.0, 180.0)
+        events = self.exploration.update(0.2, 1.0, 0.0, self.player)
+        self.assertEqual(self.exploration.current_room_id, "sala_5_camara_chefe")
+        self.assertTrue(any(e.kind == "room_changed" for e in events))
+        intro_ev = next((e for e in events if e.kind == "boss_intro_triggered"), None)
+        self.assertIsNotNone(intro_ev)
+        self.assertIsNotNone(intro_ev.enemy)
+        self.assertTrue(intro_ev.enemy.is_boss)
+        self.assertEqual(intro_ev.advantage, "neutral")
+        self.assertEqual(intro_ev.dialogue_id, "boss_intro_dialogue")
+
+        # Defeat boss, leave to Sala 4, and re-enter Sala 5 -> no intro re-trigger
+        self.exploration.mark_enemy_defeated(intro_ev.enemy)
+        self.exploration.player_x = 34.0
+        self.exploration.player_y = 180.0
+        self.exploration.update(0.2, -1.0, 0.0, self.player)
+        self.assertEqual(self.exploration.current_room_id, "sala_4_antecamara_selo")
+
+        self.exploration.player_x = 604.0
+        self.exploration.player_y = 180.0
+        reenter_events = self.exploration.update(0.2, 1.0, 0.0, self.player)
+        self.assertEqual(self.exploration.current_room_id, "sala_5_camara_chefe")
+        self.assertTrue(any(e.kind == "room_changed" for e in reenter_events))
+        self.assertFalse(any(e.kind == "boss_intro_triggered" for e in reenter_events))
+        self.assertFalse(any(e.kind == "combat_triggered" for e in reenter_events))
 
 
 if __name__ == "__main__":

@@ -546,6 +546,69 @@ class TestStage07ExplorationBackpackInscriptionAndBossClimax(unittest.TestCase):
         _tap_key(stage, inp, pygame.K_RETURN)
         self.assertEqual(scene_manager.switches[-1], ("lobby", False))
 
+    def test_entering_boss_room_opens_intro_dialogue_and_starts_neutral_boss_battle(self) -> None:
+        stage, _, _, inp = _make_stage(seed=25)
+        surface = make_surface()
+
+        # Editable boss intro dialogue loaded from dialogues.json
+        self.assertIn("boss_intro_dialogue", stage.catalog.narrative.inscriptions)
+        boss_dialogue = stage.catalog.narrative.inscriptions["boss_intro_dialogue"]
+        self.assertTrue(boss_dialogue.title.strip())
+        self.assertGreaterEqual(len(boss_dialogue.lines), 1)
+
+        # Walk from Sala 4 east exit into Sala 5 while boss is alive -> auto dialogue
+        stage.exploration.transition_to_room("sala_4_antecamara_selo", 604.0, 180.0)
+        press_keys(inp, pygame.K_d)
+        stage.update(0.2)
+        release_keys(inp, pygame.K_d)
+
+        self.assertEqual(stage.exploration.current_room_id, "sala_5_camara_chefe")
+        self.assertEqual(stage.mode, stage.MODE_INSCRIPTION)
+        self.assertTrue(stage.inscription_reader.active)
+        self.assertEqual(stage.inscription_reader.current_inscription.id, "boss_intro_dialogue")
+        stage.draw(surface)
+
+        # Advance through all lines of boss intro dialogue -> immediately starts neutral boss battle
+        steps = 0
+        while stage.mode == stage.MODE_INSCRIPTION:
+            _tap_key(stage, inp, pygame.K_e, dt=0.0)
+            steps += 1
+            self.assertLess(steps, 20)
+
+        self.assertEqual(stage.mode, stage.MODE_COMBAT)
+        assert stage.combat is not None
+        self.assertTrue(stage.combat.enemy.is_boss)
+        self.assertEqual(stage.combat.advantage, "neutral")
+        stage.draw(surface)
+
+        # Even if start_combat is called with player_advantage on boss, it forces neutral
+        boss = stage.combat.enemy
+        stage.start_combat(boss, advantage="player_advantage")
+        assert stage.combat is not None
+        self.assertEqual(stage.combat.advantage, "neutral")
+
+        # Once boss is defeated, leaving and re-entering Sala 5 does NOT re-trigger dialogue/battle
+        stage.exploration.mark_enemy_defeated(boss)
+        stage.combat = None
+        stage.mode = stage.MODE_EXPLORE
+        stage.exploration.transition_to_room("sala_4_antecamara_selo", 604.0, 180.0)
+        press_keys(inp, pygame.K_d)
+        stage.update(0.2)
+        release_keys(inp, pygame.K_d)
+
+        self.assertEqual(stage.exploration.current_room_id, "sala_5_camara_chefe")
+        self.assertEqual(stage.mode, stage.MODE_EXPLORE)
+        self.assertIsNone(stage.combat)
+        self.assertFalse(stage.inscription_reader.active)
+
+        # Altar remains freely interactable
+        altar = stage.exploration.current_room.seal_altar
+        self.assertIsNotNone(altar)
+        stage.exploration.player_x = altar.x
+        stage.exploration.player_y = altar.y
+        _tap_key(stage, inp, pygame.K_e)
+        self.assertEqual(stage.mode, stage.MODE_VICTORY)
+
 
 if __name__ == "__main__":
     unittest.main()

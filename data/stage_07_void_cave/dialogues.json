@@ -19,6 +19,13 @@
     "boss_intro_message": "O Soberano do Vazio envolve o 7º Selo em uma barreira intransponível!",
     "boss_victory_message": "A última Prece desfaz a barreira do Vazio! O Soberano se dissipa e libera o Altar do 7º Selo."
   },
+  "boss_intro_dialogue": {
+    "title": "Soberano do Vazio",
+    "lines": [
+      "\"Então você atravessou a Caverna do Vazio sozinho, Portador da Espada de Selamento...\"",
+      "\"Nenhum golpe sorrateiro alcançará o trono do 7º Selo. Encare o Vazio de frente!\""
+    ]
+  },
   "inscriptions": {
     "inscricao_entrada": {
       "title": "Estela do Portador Solitário",

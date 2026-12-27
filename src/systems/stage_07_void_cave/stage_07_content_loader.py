@@ -92,6 +92,14 @@ def _load_narrative(path: Path) -> StageNarrativeData:
             lines=tuple(str(line) for line in ins_entry.get("lines", [])),
         )
 
+    boss_intro_raw = raw.get("boss_intro_dialogue")
+    if isinstance(boss_intro_raw, dict):
+        inscriptions["boss_intro_dialogue"] = InscriptionText(
+            id="boss_intro_dialogue",
+            title=str(boss_intro_raw.get("title", "Soberano do Vazio")),
+            lines=tuple(str(line) for line in boss_intro_raw.get("lines", [])),
+        )
+
     return StageNarrativeData(
         stage_intro=tuple(str(line) for line in raw.get("stage_intro", [])),
         stage_victory=tuple(str(line) for line in raw.get("stage_victory", [])),

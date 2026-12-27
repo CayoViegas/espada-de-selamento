@@ -10,7 +10,7 @@ Stage 07 — Caverna do Vazio: Rework em RPG Solo Estilo EarthBound com Layout d
 
 ## Status
 
-Draft
+Complete
 
 > **Revision Record (1):** Updated on 2026-12-23 per user request: nome provisório `Prece` para o comando narrativo, 3 faixas de inimigos (`fácil`, `médio`, `difícil`) com vitória automática probabilística (< 100%) apenas para fáceis, chance baixa de drop de itens, remoção de progressão de nível, Coragem baseada em valor base + itens passivos na mochila, 5 salas conectadas, descrição visível dos itens na mochila e mensagem/pista ambiental na caverna ligando a `Prece` ao chefe final.
 > **Approval Record (v1):** Explicitly approved by the user on 2026-12-23 (`Draft → Approved`).
@@ -21,6 +21,9 @@ Draft
 > **Implementation Started (v2):** 2026-12-24 (`Approved → In Progress`).
 > **Completion Record (v2):** Revision 2 tasks (`task-005-04`, `task-005-05`) passed independent QA and Revision 2 independent audit (`audit-spec-005-stage-07-earthbound-rework.md`) passed on 2026-12-24 (`In Progress → Complete`).
 > **Revision Record (3):** Reopened to `Draft` on 2026-12-25 per user request: impedir ataque pelas costas/flanco no Chefe Final do Stage 07 — ao entrar na Sala 5 (Câmara do Chefe) enquanto o chefe ainda estiver vivo, dispara automaticamente um diálogo introdutório (editável em JSON) seguido imediatamente do início da batalha contra o chefe em iniciativa neutra (`neutral`).
+> **Approval Record (v3):** Explicitly approved by the user on 2026-12-26 (`Draft → Approved`).
+> **Implementation Started (v3):** 2026-12-26 (`Approved → In Progress`, Lite Tier).
+> **Completion Record (v3):** Revision 3 Lite task (`task-005-06`) passed independent combined QA + Audit (`audit-spec-005-stage-07-earthbound-rework.md`) on 2026-12-26 (`In Progress → Complete`).
 
 ## Summary
 

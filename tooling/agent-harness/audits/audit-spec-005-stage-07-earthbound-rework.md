@@ -66,3 +66,29 @@
   `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests`
 - **Result:** **Verified (PASS)** — `Ran 208 tests in 1.178s`, `OK`.
 - **Not Verified (Interactive Display):** Live windowed playtest (`.\venv\Scripts\python.exe main.py`) to feel interactive strike timing, odometer scroll, and combat cadence remains for User Verification.
+
+
+---
+
+# Audit Addendum: spec-005 Revision 3 — Combined QA + Audit (Lite Tier, 2026-12-27)
+
+- **Spec Revision:** Revision 3 (reopened `Draft` 2026-12-25 → explicit user approval `Approved` 2026-12-26 → `In Progress`, Lite Tier)
+- **Task:** `task-005-06-boss-room-intro-dialogue.md` (`QA → Complete`)
+- **Verdict:** **PASS**
+
+## Lifecycle, Scope & Minimality Check
+- **Lifecycle & No-Self-Approval:** **Verified** — Lite Tier (`<= 1` task) with independent `task-coder` followed by this independent read-only combined QA + Audit pass.
+- **Assigned Scope & Minimality:** **Verified** — `git status --short` and `git diff --stat` confirm only the 6 assigned code/data/test files were modified (`data/stage_07_void_cave/dialogues.json`, `src/systems/stage_07_void_cave/stage_07_content_loader.py`, `src/systems/stage_07_void_cave/stage_07_exploration.py`, `src/scenes/stage_07_void_cave/stage_07_scene.py`, `tests/test_stage_07_exploration_and_interactions.py`, `tests/test_stage_07_void_cave.py`); diff is minimal, clean, and reuses `InscriptionReader` without introducing new dependencies or extra model churn.
+- **`assets/.gitkeep` Untouched:** **Verified** — `assets/` contains solely `.gitkeep` (0 bytes).
+
+## Revision 3 Acceptance Criteria Matrix (`AC-12`, `AC-12a`, `AC-23`, `AC-24`)
+- **AC-12a (No Boss Back/Flank Attack):** **Verified** — `determine_strike_advantage`, `determine_contact_advantage`, `Stage07Exploration._resolve_enemy_encounter`, and `Stage07VoidCave.start_combat` all enforce `"neutral"` initiative whenever `enemy.is_boss` is `True`.
+- **AC-12a (Auto Intro Dialogue on Sala 5 Entry → Neutral Boss Battle):** **Verified** — `Stage07Exploration._check_boss_room_entry()` emits `boss_intro_triggered` upon entering a room with a living boss; `Stage07VoidCave` opens `boss_intro_dialogue` via `InscriptionReader` and `_finish_inscription()` immediately starts neutral boss combat on confirm-finish or dismiss, properly clearing `_pending_boss_enemy` across lifecycle transitions (`enter`, `exit`, `start_combat`, `_trigger_defeat`).
+- **AC-12a (No Re-Trigger After Boss Defeat):** **Verified** — Once `boss.alive` is `False`, re-entering `sala_5_camara_chefe` emits neither `boss_intro_triggered` nor `combat_triggered`, leaving the Seal Altar freely interactable.
+- **AC-12, AC-23 & AC-24 (Editable Portuguese JSON & Deterministic Headless Tests):** **Verified** — `boss_intro_dialogue` (`title` + Portuguese `lines`) added to `data/stage_07_void_cave/dialogues.json` and loaded via `stage_07_content_loader.py`; 3 new deterministic headless tests cover boss back/flank immunity, Sala 5 entry dialogue-to-combat flow, and post-defeat re-entry.
+
+## Independent Verification Evidence (Revision 3)
+- **Command (PowerShell 5.1, headless SDL):**
+  `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests`
+- **Result:** **Verified (PASS)** — `Ran 211 tests in 1.197s`, `OK`.
+- **Not Verified (Interactive Display):** Live windowed playtest (`.\venv\Scripts\python.exe main.py`) walking from Sala 4 into Sala 5 to verify visual pacing of the `Soberano do Vazio` intro modal transitioning into neutral boss battle requires a desktop display for User Verification.

@@ -82,6 +82,7 @@ class Stage07VoidCave(BaseStage):
         self.auto_win_banner_text: str = ""
         self.auto_win_banner_timer: float = 0.0
         self._flee_grace_timer: float = 0.0
+        self._pending_boss_enemy: EnemyState | None = None
 
         # Menu cursors
         self.combat_submenu: str = "action"
@@ -101,6 +102,7 @@ class Stage07VoidCave(BaseStage):
         self.auto_win_banner_text = ""
         self.auto_win_banner_timer = 0.0
         self._flee_grace_timer = 0.0
+        self._pending_boss_enemy = None
         self.combat_submenu = "action"
         self.combat_action_index = 0
         self.combat_item_index = 0
@@ -123,9 +125,13 @@ class Stage07VoidCave(BaseStage):
     def exit(self) -> None:
         self.inscription_reader.close()
         self.combat = None
+        self._pending_boss_enemy = None
 
     def start_combat(self, enemy: EnemyState, advantage: str = "neutral") -> None:
         """Enters EarthBound-style solo turn-based combat against the map enemy."""
+        if enemy.is_boss:
+            advantage = "neutral"
+        self._pending_boss_enemy = None
         self.inscription_reader.close()
         self.combat = CombatSession(
             player=self.player,
@@ -149,6 +155,7 @@ class Stage07VoidCave(BaseStage):
             or "O contador de HP chegou a zero na Caverna do Vazio."
         )
         self.combat = None
+        self._pending_boss_enemy = None
         self.inscription_reader.close()
         self.mode = self.MODE_DEFEAT
 
@@ -166,6 +173,18 @@ class Stage07VoidCave(BaseStage):
             elif ev.kind == "backpack_full":
                 self.backpack_cursor = 0
                 self.mode = self.MODE_BACKPACK
+            elif ev.kind == "boss_intro_triggered" and ev.enemy is not None:
+                self._pending_boss_enemy = ev.enemy
+                if (
+                    ev.dialogue_id is not None
+                    and ev.dialogue_id in self.catalog.narrative.inscriptions
+                ):
+                    self.inscription_reader.start(ev.dialogue_id)
+                    self.mode = self.MODE_INSCRIPTION
+                else:
+                    self._pending_boss_enemy = None
+                    self.start_combat(ev.enemy, advantage="neutral")
+                return
             elif ev.kind == "inscription_read" and ev.dialogue_id is not None:
                 self.inscription_reader.start(ev.dialogue_id)
                 self.mode = self.MODE_INSCRIPTION
@@ -227,10 +246,19 @@ class Stage07VoidCave(BaseStage):
     def _handle_inscription_key(self, key: int) -> None:
         if key in CONFIRM_KEYS:
             if not self.inscription_reader.advance():
-                self.mode = self.MODE_EXPLORE
+                self._finish_inscription()
         elif key in BACK_KEYS:
             self.inscription_reader.close()
-            self.mode = self.MODE_EXPLORE
+            self._finish_inscription()
+
+    def _finish_inscription(self) -> None:
+        if self._pending_boss_enemy is not None:
+            boss = self._pending_boss_enemy
+            self._pending_boss_enemy = None
+            if boss.alive:
+                self.start_combat(boss, advantage="neutral")
+                return
+        self.mode = self.MODE_EXPLORE
 
     def _handle_backpack_key(self, key: int) -> None:
         pending = self.exploration.pending_item_offer

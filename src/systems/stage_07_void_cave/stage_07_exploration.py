@@ -89,7 +89,9 @@ def determine_strike_advantage(
     enemy: EnemyState,
     front_cone_cos: float = 0.45,
 ) -> str:
-    """Persona-style strike initiative: side/back -> player_advantage; front -> neutral."""
+    """Persona-style strike initiative: side/back -> player_advantage; front or boss -> neutral."""
+    if enemy.is_boss:
+        return "neutral"
     ex, ey = _normalize(player_x - enemy.x, player_y - enemy.y, default=(0.0, 1.0))
     efx, efy = _normalize(enemy.facing_x, enemy.facing_y, default=(0.0, 1.0))
     enemy_dot = ex * efx + ey * efy
@@ -105,6 +107,8 @@ def determine_contact_advantage(
     enemy: EnemyState,
 ) -> str:
     """Determines player_advantage (back attack), enemy_advantage (ambush), or neutral."""
+    if enemy.is_boss:
+        return "neutral"
     ex, ey = _normalize(player_x - enemy.x, player_y - enemy.y, default=(0.0, 1.0))
     efx, efy = _normalize(enemy.facing_x, enemy.facing_y, default=(0.0, 1.0))
     enemy_dot = ex * efx + ey * efy
@@ -280,6 +284,20 @@ class Stage07Exploration:
 
     def is_boss_alive_in_current_room(self) -> bool:
         return any(e.is_boss and e.alive for e in self.current_enemies)
+
+    def _check_boss_room_entry(self) -> ExplorationEvent | None:
+        """Emits boss_intro_triggered when entering a room with a living boss."""
+        for enemy in self.current_enemies:
+            if enemy.is_boss and enemy.alive:
+                return ExplorationEvent(
+                    kind="boss_intro_triggered",
+                    room_id=self.current_room_id,
+                    enemy=enemy,
+                    advantage="neutral",
+                    dialogue_id="boss_intro_dialogue",
+                    message=f"{enemy.name} bloqueia a Câmara do Selo!",
+                )
+        return None
 
     def offer_item(
         self,
@@ -593,6 +611,9 @@ class Stage07Exploration:
         advantage: str,
         from_strike: bool = False,
     ) -> list[ExplorationEvent]:
+        if enemy.is_boss:
+            advantage = "neutral"
+
         # Probabilistic (< 100%) Auto-Win for 'easy' enemies ONLY
         if (
             enemy.tier == "easy"
@@ -765,6 +786,9 @@ class Stage07Exploration:
                         room_exit.spawn_y,
                     )
                 )
+                boss_ev = self._check_boss_room_entry()
+                if boss_ev is not None:
+                    events.append(boss_ev)
                 return events
 
         events.extend(self._update_hazards(dt, room, player))

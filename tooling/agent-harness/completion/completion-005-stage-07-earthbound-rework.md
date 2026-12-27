@@ -35,3 +35,11 @@
 - `task-coder` (Task 5): `7d2ea87b-41fd-41fa-9968-ee00b39ab44c`
 - `qa-reviewer` (Task 5): `d92ff34d-b7f9-4934-afe6-7b6937c676e6`
 - `spec-auditor` (Revision 2 Audit): `1c6b4771-8ace-4af6-bf6a-c5a369021c3e`
+
+## Revision 3 Completion Evidence (2026-12-26, Lite Tier)
+- `task-005-06-boss-room-intro-dialogue` (`Complete`) → Combined QA + Audit: `tooling/agent-harness/audits/audit-spec-005-stage-07-earthbound-rework.md` (**PASS**)
+- Full Headless Test Suite: `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 211 tests in 1.197s`, `OK`.
+
+### Revision 3 Subagent Spawn Log (Lite Tier — 2 subagents)
+- `task-coder` (Task 6): `ab88d495-718f-47da-8c19-3ef077978027`
+- `qa-auditor` (Combined QA + Audit): `656413db-024d-47be-a173-c743b10677ef`
