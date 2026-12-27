@@ -10,10 +10,11 @@ Núcleo de harness neutro, com adaptadores para Claude Code e Google Antigravity
 
 ## Status
 
-QA
+Complete
 
 > **Approval Record:** Explicitly approved by the user on 2026-12-26 (`Draft → Approved`).
 > **Implementation Started:** 2026-12-26 (`Approved → In Progress`).
+> **Completion Record:** Independent QA + Audit passed (AC-01–AC-16) and AC-17 verified by the user on 2026-12-26 (`QA → Complete`).
 
 ## Summary
 
