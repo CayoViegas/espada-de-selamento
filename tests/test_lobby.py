@@ -75,7 +75,7 @@ class TestLobbySmokeLifecycle(unittest.TestCase):
         self.assertFalse(stage.active_pedestal.is_ready)
         stage.draw(surface)
 
-    def test_lobby_hud_displays_eight_total_seals_and_reaches_eight_of_eight(self):
+    def test_lobby_hud_displays_nine_total_seals_and_reaches_nine_of_nine(self):
         stage, _, game_state, _ = _make_lobby()
         surface = make_surface()
         rendered_texts: list[str] = []
@@ -88,7 +88,7 @@ class TestLobbySmokeLifecycle(unittest.TestCase):
 
         with patch.object(TextRenderer, "draw_text", side_effect=capture_draw_text):
             stage.draw(surface)
-            self.assertIn("★ SELOS: 0/8", rendered_texts)
+            self.assertIn("★ SELOS: 0/9", rendered_texts)
 
             rendered_texts.clear()
             for stage_id in (
@@ -99,12 +99,13 @@ class TestLobbySmokeLifecycle(unittest.TestCase):
                 "stage_05",
                 "stage_06",
                 "stage_07",
+                "secret_01",
                 "secret_02",
             ):
                 game_state.collect_seal(stage_id)
 
             stage.draw(surface)
-            self.assertIn("★ SELOS: 8/8", rendered_texts)
+            self.assertIn("★ SELOS: 9/9", rendered_texts)
 
 
 class TestLobbyPedestalsCatalog(unittest.TestCase):

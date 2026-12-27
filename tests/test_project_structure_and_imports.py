@@ -46,6 +46,7 @@ STAGE_OWNERSHIP_PREFIXES: dict[str, str] = {
     "stage_05_pong": "stage_05_",
     "stage_06_tower_defense": "stage_06_",
     "stage_07_void_cave": "stage_07_",
+    "secret_01_sewers": "secret_01_",
     "secret_02_shifter": "secret_02_",
 }
 
@@ -58,6 +59,7 @@ EXPECTED_STAGE_IDS = (
     "stage_05",
     "stage_06",
     "stage_07",
+    "secret_01",
     "secret_02",
 )
 
@@ -333,7 +335,7 @@ class TestEngineEndToEndAllStages(unittest.TestCase):
     def setUp(self):
         init_headless_pygame()
 
-    def test_engine_bootstrap_and_full_cycle_across_all_eight_stages(self):
+    def test_engine_bootstrap_and_full_cycle_across_all_stages(self):
         from src.core.base_stage import BaseStage
         from src.core.engine import Engine
         from src.core.scene_manager import SceneManager

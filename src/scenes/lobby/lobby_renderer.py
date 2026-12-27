@@ -175,7 +175,7 @@ def draw_pedestal_tooltip(
     else:
         TextRenderer.draw_text(
             surface,
-            "[Em Desenvolvimento - Futuro]",
+            pedestal.locked_text,
             box_x + box_w - 12,
             box_y + 23,
             size=14,
