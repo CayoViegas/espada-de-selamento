@@ -10,7 +10,10 @@ Desenho nativo em 1280x720 por camada de escala e correção dos problemas visua
 
 ## Status
 
-Draft
+QA
+
+> **Approval Record:** Explicitly approved by the user on 2026-12-26 (`Draft → Approved`).
+> **Implementation Started:** 2026-12-26 (`Approved → In Progress`).
 
 ## Summary
 

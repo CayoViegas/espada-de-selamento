@@ -1,6 +1,7 @@
 # Skill: Pygame Architecture (A Espada de Selamento)
 
-- **Virtual Surface**: Draw only to `surface` in `draw(surface)` at `640x360` (`INTERNAL_WIDTH`/`INTERNAL_HEIGHT`); never draw to `Engine.window` or bypass letterboxing.
+- **Virtual Surface**: Draw only to `surface` in `draw(surface)`, using logical `640x360` coordinates (`INTERNAL_WIDTH`/`INTERNAL_HEIGHT`); never draw to `Engine.window` or bypass letterboxing.
+- **Drawing Rule**: The engine surface is a `Canvas` rasterizing at `1280x720` (`RENDER_SCALE`). Draw shapes with `gfx.*` (never `pygame.draw`), auxiliary buffers with `gfx.layer(surface, size, flags)` (never `pygame.Surface`) and text with `TextRenderer.draw_text` (never `font.render`). Game logic stays logical. Details in `src/shared/render/gfx.py`. A character missing from the default font needs a polygon in `SYMBOL_SHAPES` (`text_renderer.py`).
 - **Stage Isolation & DAG**: Subclass `BaseStage` (`src/core/base_stage.py`: `handle_event`, `update(dt)`, `draw(surface)`, optional `enter`/`exit`). Keep stage files prefixed under `src/{entities,systems,scenes}/<stage_slug>/`, acyclic (`core`/`states`/`shared` → `entities` → `systems` → `scenes/*_renderer,hud` → `scenes/*_scene` → `core/engine` ← `main.py`), no cross-stage imports.
 - **Registration & Services**: Register in `src/core/engine.py` (`SceneManager.register_stage`), wire portals in `src/entities/lobby/lobby_pedestal.py` & `src/scenes/lobby/lobby_stage.py`, update `src/states/game_state.py` only when spec requires. Reuse `src/core/` & `src/shared/` services.
 - **Timing, Controls & Testability**: Use `dt` (capped `Engine.MAX_DELTA_TIME = 0.05`); keep `ESC` (lobby) and `R` (restart) unless spec overrides; decouple logic/math from `pygame.display` for headless dummy-driver tests.
