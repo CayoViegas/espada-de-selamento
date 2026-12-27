@@ -10,7 +10,7 @@ Stage 07 — Caverna do Vazio: Rework em RPG Solo Estilo EarthBound com Layout d
 
 ## Status
 
-Complete
+Draft
 
 > **Revision Record (1):** Updated on 2026-12-23 per user request: nome provisório `Prece` para o comando narrativo, 3 faixas de inimigos (`fácil`, `médio`, `difícil`) com vitória automática probabilística (< 100%) apenas para fáceis, chance baixa de drop de itens, remoção de progressão de nível, Coragem baseada em valor base + itens passivos na mochila, 5 salas conectadas, descrição visível dos itens na mochila e mensagem/pista ambiental na caverna ligando a `Prece` ao chefe final.
 > **Approval Record (v1):** Explicitly approved by the user on 2026-12-23 (`Draft → Approved`).
@@ -20,6 +20,7 @@ Complete
 > **Approval Record (v2):** Explicitly approved by the user on 2026-12-24 (`Draft → Approved`).
 > **Implementation Started (v2):** 2026-12-24 (`Approved → In Progress`).
 > **Completion Record (v2):** Revision 2 tasks (`task-005-04`, `task-005-05`) passed independent QA and Revision 2 independent audit (`audit-spec-005-stage-07-earthbound-rework.md`) passed on 2026-12-24 (`In Progress → Complete`).
+> **Revision Record (3):** Reopened to `Draft` on 2026-12-25 per user request: impedir ataque pelas costas/flanco no Chefe Final do Stage 07 — ao entrar na Sala 5 (Câmara do Chefe) enquanto o chefe ainda estiver vivo, dispara automaticamente um diálogo introdutório (editável em JSON) seguido imediatamente do início da batalha contra o chefe em iniciativa neutra (`neutral`).
 
 ## Summary
 
@@ -65,12 +66,16 @@ O jogador entra no portal **Stage 7: Caverna do Vazio** pelo Lobby, explora a ca
   - **Médios**: combates moderados vencíveis sem esgotar a mochila;
   - **Difíceis** e **Chefe**: desafiadores e tensos, exigindo atenção ao contador rolante e uso tático de curas/itens, mas sem dano desproporcional que elimine o jogador antes de reagir.
 - **AC-12 (Golpe de Iniciação estilo *Persona*, Visão Justa e Vantagem de Contato)**:
-  - Os inimigos no mapa seguem sua orientação de patrulha e **não viram instantaneamente para o jogador** fora do seu cone frontal de visão/alcance justo (rotação/alerta com atraso perceptível), permitindo contorná-los pelos flancos e pelas costas.
-  - Durante a exploração top-down, o protagonista pode desferir um **golpe rápido de espada no mapa** (com arco visual claro na direção em que olha, estilo *Persona*) para iniciar o encontro ativamente.
-  - A iniciativa do combate é determinada pela forma como o encontro começa:
+  - Os inimigos comuns no mapa seguem sua orientação de patrulha e **não viram instantaneamente para o jogador** fora do seu cone frontal de visão/alcance justo (rotação/alerta com atraso perceptível), permitindo contorná-los pelos flancos e pelas costas.
+  - Durante a exploração top-down, o protagonista pode desferir um **golpe rápido de espada no mapa** (com arco visual claro na direção em que olha, estilo *Persona*) para iniciar o encontro ativamente contra inimigos comuns.
+  - A iniciativa do combate contra inimigos comuns é determinada pela forma como o encontro começa:
     - **Golpe do jogador acertando o inimigo pelos lados (flancos) ou pelas costas**: inicia com **Vantagem do Jogador** (primeiro turno garantido e feedback claro de emboscada favorável);
     - **Golpe do jogador acertando o inimigo de frente**: inicia em **Combate Normal (Neutro)**;
     - **Inimigo encostando no jogador primeiro** (sem ser atingido pelo golpe do jogador antes): inicia com **Desvantagem do Jogador / Vantagem do Inimigo** (inimigo age primeiro).
+- **AC-12a (Entrada na Sala do Chefe Final — Diálogo Automático sem Ataque pelas Costas)**:
+  - **Não é possível** atacar o **Chefe Final** pelas costas/flancos nem obter Vantagem do Jogador por contato/golpe no mapa contra ele.
+  - Assim que o jogador **entra na Sala 5 (Câmara do Chefe)** enquanto o chefe ainda estiver vivo, dispara automaticamente um **diálogo introdutório do chefe** (editável via JSON em `dialogues.json`) e, imediatamente ao encerrar esse diálogo, a batalha contra o Chefe Final começa em **iniciativa neutra (`neutral`)**.
+  - Após o chefe ser derrotado, entrar novamente na Sala 5 não repete o diálogo nem reinicia a batalha, mantendo o Altar do Selo livre para interação.
 - **AC-13 (Vitória Automática e Drops Raros)**:
   - Ao entrar em contato com inimigos da faixa **Fácil**, há uma **chance alta, porém inferior a 100%** (configurável nos dados; ex.: ~70–85%), de resolver o encontro com **Vitória Automática** instantânea (feedback visual/textual rápido sem abrir a tela de batalha completa). Quando a chance não dispara, o combate abre normalmente; inimigos **Médios**, **Difíceis** e o **Chefe** nunca sofrem vitória automática.
   - Derrotar inimigos (em combate normal ou por vitória automática) possui uma **chance baixa** (configurável nos dados) de **dropar um item**, respeitando a interface e o limite de slots da mochila.
