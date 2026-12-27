@@ -10,10 +10,11 @@ Plataforma de precisão sombria nos esgotos (estilo Celeste)
 
 ## Status
 
-QA
+Complete
 
 > **Approval Record:** Explicitly approved by the user on 2026-12-27 (`Draft → Approved`).
 > **Implementation Started:** 2026-12-27 (`Approved → In Progress`), nível Full.
+> **Completed:** 2026-12-27 (`QA → Complete`), após auditoria `PASS` e aprovação do usuário na janela (AC-21). Registro: `completion/completion-008-secret-01-sewers-platformer.md`.
 
 ## Summary
 
