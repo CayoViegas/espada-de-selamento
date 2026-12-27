@@ -10,7 +10,10 @@ Plataforma de precisão sombria nos esgotos (estilo Celeste)
 
 ## Status
 
-Draft
+QA
+
+> **Approval Record:** Explicitly approved by the user on 2026-12-27 (`Draft → Approved`).
+> **Implementation Started:** 2026-12-27 (`Approved → In Progress`), nível Full.
 
 ## Summary
 
