@@ -118,9 +118,10 @@ Caso o spawn de subagente falhe ou não esteja disponível na sessão, o orquest
 A harness está calibrada para a arquitetura de **A Espada de Selamento**:
 
 - **Arquitetura da Engine (`pygame-architecture`)**:
-  - Renderização sempre na superfície virtual retrô `640x360` (`INTERNAL_WIDTH`, `INTERNAL_HEIGHT`), nunca diretamente na janela.
+  - Renderização sempre na superfície virtual, nunca diretamente na janela. A lógica e as coordenadas continuam em `640x360` (`INTERNAL_WIDTH`, `INTERNAL_HEIGHT`); a imagem é rasterizada em `1280x720` por um `Canvas` (`RENDER_SCALE`).
+  - Desenho: formas com `gfx.*` (nunca `pygame.draw`), camadas auxiliares com `gfx.layer` (nunca `pygame.Surface`) e texto com `TextRenderer.draw_text` (nunca `font.render`). Detalhes em `src/shared/render/gfx.py`; caractere ausente na fonte precisa de um polígono em `SYMBOL_SHAPES`.
   - Fases isoladas herdando de `BaseStage` (`src/core/base_stage.py`) e registradas em `src/core/engine.py`.
-  - Uso dos serviços compartilhados (`src/core/constants.py`, `src/core/input_manager.py`, `src/states/game_state.py`, `src/core/scene_manager.py`, `src/shared/fx/`, `src/shared/ui/`).
+  - Uso dos serviços compartilhados (`src/core/constants.py`, `src/core/input_manager.py`, `src/states/game_state.py`, `src/core/scene_manager.py`, `src/shared/fx/`, `src/shared/ui/`, `src/shared/render/`).
   - Física e temporizadores baseados em `dt` e preservação dos atalhos universais (`ESC` → Lobby, `R` → Reiniciar).
 - **Testes automatizados (TDD)**:
   - Sem novas dependências externas: prefira `unittest` da biblioteca padrão em `tests/`.

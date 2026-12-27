@@ -18,6 +18,7 @@ from src.core.constants import (
     INTERNAL_WIDTH,
 )
 from src.entities.secret_02_shifter.secret_02_module import ShifterModule
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -41,14 +42,14 @@ def draw_module(
         bg_col = (45, 25, 30)  # Warning tint if hovered over occupied module
     else:
         bg_col = (20, 24, 38)
-    pygame.draw.rect(surface, bg_col, rect)
+    gfx.rect(surface, bg_col, rect)
 
     # Solid platforms
     for solid in module.local_solids:
         world_solid = solid.move(rx, ry)
-        pygame.draw.rect(surface, (60, 70, 95), world_solid)
-        pygame.draw.rect(surface, (95, 110, 150), world_solid, width=1)
-        pygame.draw.line(
+        gfx.rect(surface, (60, 70, 95), world_solid)
+        gfx.rect(surface, (95, 110, 150), world_solid, width=1)
+        gfx.line(
             surface,
             COLOR_CYAN,
             (world_solid.left, world_solid.top),
@@ -61,7 +62,7 @@ def draw_module(
         spike_y = ry + module.height - 10
         for sx in range(rx + 20, rx + module.width - 20, 16):
             pts = [(sx, spike_y + 10), (sx + 8, spike_y), (sx + 16, spike_y + 10)]
-            pygame.draw.polygon(surface, COLOR_RED, pts)
+            gfx.polygon(surface, COLOR_RED, pts)
 
     # Hypercube Key
     if module.has_key and not module.key_collected:
@@ -76,9 +77,9 @@ def draw_module(
             (draw_kx, draw_ky + module.KEY_RADIUS),
             (draw_kx - module.KEY_RADIUS, draw_ky),
         ]
-        pygame.draw.polygon(surface, COLOR_GOLD, key_pts)
-        pygame.draw.polygon(surface, COLOR_WHITE, key_pts, width=1)
-        pygame.draw.circle(surface, COLOR_CYAN, (draw_kx, draw_ky), 2)
+        gfx.polygon(surface, COLOR_GOLD, key_pts)
+        gfx.polygon(surface, COLOR_WHITE, key_pts, width=1)
+        gfx.circle(surface, COLOR_CYAN, (draw_kx, draw_ky), 2)
 
     # Exit Portal
     if module.is_exit:
@@ -89,26 +90,26 @@ def draw_module(
         if has_hypercube_key:
             pulse = math.sin(pygame.time.get_ticks() / 200.0) * 3
             portal_radius = int(module.PORTAL_RADIUS + pulse)
-            pygame.draw.circle(surface, COLOR_GOLD, (int_px, int_py), portal_radius, width=3)
-            pygame.draw.circle(surface, COLOR_PURPLE, (int_px, int_py), 9)
-            pygame.draw.circle(surface, COLOR_CYAN, (int_px, int_py), 4)
+            gfx.circle(surface, COLOR_GOLD, (int_px, int_py), portal_radius, width=3)
+            gfx.circle(surface, COLOR_PURPLE, (int_px, int_py), 9)
+            gfx.circle(surface, COLOR_CYAN, (int_px, int_py), 4)
         else:
-            pygame.draw.circle(
+            gfx.circle(
                 surface,
                 (80, 50, 60),
                 (int_px, int_py),
                 module.PORTAL_RADIUS,
                 width=2,
             )
-            pygame.draw.circle(
+            gfx.circle(
                 surface,
                 (30, 20, 25),
                 (int_px, int_py),
                 module.PORTAL_RADIUS - 3,
             )
             lock_rect = pygame.Rect(int_px - 4, int_py - 2, 8, 7)
-            pygame.draw.rect(surface, COLOR_RED, lock_rect)
-            pygame.draw.circle(surface, COLOR_RED, (int_px, int_py - 4), 3, width=1)
+            gfx.rect(surface, COLOR_RED, lock_rect)
+            gfx.circle(surface, COLOR_RED, (int_px, int_py - 4), 3, width=1)
 
     # Frame border highlighting
     if is_selected:
@@ -121,7 +122,7 @@ def draw_module(
         border_col = (35, 42, 60)
         border_w = 1
 
-    pygame.draw.rect(surface, border_col, rect, width=border_w)
+    gfx.rect(surface, border_col, rect, width=border_w)
 
     # Corner module identifier
     label_col = COLOR_GOLD if is_selected else COLOR_LIGHT_GRAY
@@ -161,8 +162,8 @@ def draw_player(
     px = int(player_x + off_x)
     py = int(player_y + off_y)
 
-    shadow_surf = pygame.Surface((16, 6), pygame.SRCALPHA)
-    pygame.draw.ellipse(shadow_surf, (0, 0, 0, 110), (0, 0, 16, 6))
+    shadow_surf = gfx.layer(surface, (16, 6), pygame.SRCALPHA)
+    gfx.ellipse(shadow_surf, (0, 0, 0, 110), (0, 0, 16, 6))
     surface.blit(shadow_surf, (px - 8, py + player_height // 2 - 2))
 
     player_col = (130, 70, 230) if not is_shifter_mode else COLOR_GOLD
@@ -172,12 +173,12 @@ def draw_player(
         player_width,
         player_height,
     )
-    pygame.draw.rect(surface, player_col, rect, border_radius=3)
-    pygame.draw.rect(surface, COLOR_WHITE, rect, width=1, border_radius=3)
+    gfx.rect(surface, player_col, rect, border_radius=3)
+    gfx.rect(surface, COLOR_WHITE, rect, width=1, border_radius=3)
 
     eye_y = py - player_height // 2 + 5
-    pygame.draw.circle(surface, COLOR_WHITE, (px + 2, eye_y), 2)
-    pygame.draw.circle(surface, COLOR_BLACK, (px + 2, eye_y), 1)
+    gfx.circle(surface, COLOR_WHITE, (px + 2, eye_y), 2)
+    gfx.circle(surface, COLOR_BLACK, (px + 2, eye_y), 1)
 
 
 def draw_hud(
@@ -210,9 +211,10 @@ def draw_hud(
         surface,
         f"SECRET 2: LEVEL SHIFTER - {mode_text}",
         20,
-        14,
+        21,
         size=16,
         color=mode_color,
+        align="midleft",
     )
 
     # Key Status indicator in top right
@@ -229,7 +231,7 @@ def draw_hud(
         surface,
         f"[{key_label}]",
         INTERNAL_WIDTH - 115,
-        14,
+        21,
         size=14,
         color=key_color,
         align="center",
@@ -252,7 +254,7 @@ def draw_hud(
             surface,
             warning_text,
             INTERNAL_WIDTH // 2,
-            box_y + 8,
+            box_y + box_h // 2,
             size=14,
             color=COLOR_WHITE,
             align="center",
@@ -339,14 +341,14 @@ def draw_secret_02_scene(
         stage.total_grid_w + 6,
         stage.total_grid_h + 6,
     )
-    pygame.draw.rect(surface, (45, 55, 75), frame_rect, width=3)
-    pygame.draw.rect(surface, (25, 30, 45), frame_rect.inflate(6, 6), width=2)
+    gfx.rect(surface, (45, 55, 75), frame_rect, width=3)
+    gfx.rect(surface, (25, 30, 45), frame_rect.inflate(6, 6), width=2)
 
     # Draw outer boundary solid fills
     for barrier in stage.boundary_solids:
         draw_b = barrier.move(off_x, off_y)
-        pygame.draw.rect(surface, (14, 16, 24), draw_b)
-        pygame.draw.rect(surface, (28, 34, 48), draw_b, width=2)
+        gfx.rect(surface, (14, 16, 24), draw_b)
+        gfx.rect(surface, (28, 34, 48), draw_b, width=2)
 
     # Draw all 6 modules
     for r in range(stage.GRID_ROWS):
@@ -375,7 +377,7 @@ def draw_secret_02_scene(
 
     # Shifter mode overlay
     if stage.is_shifter_mode:
-        overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+        overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
         overlay.fill((40, 20, 70, 45))
         surface.blit(overlay, (0, 0))
 

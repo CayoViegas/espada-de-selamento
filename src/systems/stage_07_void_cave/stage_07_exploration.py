@@ -1,5 +1,6 @@
 """Top-down 5-room exploration, contact advantage, auto-win, drops & backpack for Stage 07."""
 import copy
+import heapq
 import math
 import random
 from dataclasses import dataclass
@@ -136,6 +137,7 @@ class Stage07Exploration:
     STRIKE_RANGE: float = 34.0
     STRIKE_HALF_CONE_COS: float = 0.35
     ENEMY_ALERT_DELAY: float = 0.35
+    DETOUR_CLEARANCE: float = 1.0
 
     def __init__(
         self,
@@ -559,9 +561,95 @@ class Stage07Exploration:
         enemy.facing_x = nx
         enemy.facing_y = ny
         step = min(dist, speed * dt)
+        # Facing (and so vision) keeps pointing at the target during a detour.
+        waypoint = self._next_waypoint(enemy, (target_x, target_y), room)
+        if waypoint is not None:
+            wx, wy = waypoint[0] - enemy.x, waypoint[1] - enemy.y
+            nx, ny = _normalize(wx, wy)
+            step = min(step, math.hypot(wx, wy))
         enemy.x, enemy.y = self._move_with_collision(
             enemy.x, enemy.y, nx * step, ny * step, self.ENEMY_RADIUS, room
         )
+
+    def _is_path_clear(
+        self,
+        start: tuple[float, float],
+        end: tuple[float, float],
+        radius: float,
+        room: RoomData,
+    ) -> bool:
+        """True if a body of `radius` can slide in a straight line from start to end."""
+        x, y = start
+        dx, dy = end[0] - x, end[1] - y
+        for wx, wy, ww, wh in room.walls:
+            # Slab test against the wall grown by the radius; grazing an edge is free.
+            enter, leave = 0.0, 1.0
+            for pos, delta, low, high in (
+                (x, dx, wx - radius, wx + ww + radius),
+                (y, dy, wy - radius, wy + wh + radius),
+            ):
+                if delta == 0.0:
+                    if not low < pos < high:
+                        break
+                    continue
+                near, far = sorted(((low - pos) / delta, (high - pos) / delta))
+                enter, leave = max(enter, near), min(leave, far)
+            else:
+                if enter < leave:
+                    return False
+        return True
+
+    def _next_waypoint(
+        self, enemy: EnemyState, target: tuple[float, float], room: RoomData
+    ) -> tuple[float, float] | None:
+        """First corner of the shortest way around the walls; None if no detour applies."""
+        radius = self.ENEMY_RADIUS
+        start = (enemy.x, enemy.y)
+        goal = target
+        # The player is smaller than enemies and may stand closer to a wall than they can.
+        for wx, wy, ww, wh in room.walls:
+            left, right = wx - radius, wx + ww + radius
+            top, bottom = wy - radius, wy + wh + radius
+            gx, gy = goal
+            if left < gx < right and top < gy < bottom:
+                goal = min(
+                    ((left, gy), (right, gy), (gx, top), (gx, bottom)),
+                    key=lambda p: _distance(gx, gy, *p),
+                )
+        if self._is_path_clear(start, goal, radius, room):
+            return None
+
+        grow = radius + self.DETOUR_CLEARANCE
+        nodes = [goal] + [
+            (cx, cy)
+            for wx, wy, ww, wh in room.walls
+            for cx in (wx - grow, wx + ww + grow)
+            for cy in (wy - grow, wy + wh + grow)
+            if not self._collides_with_walls(cx, cy, radius, room)
+        ]
+        # Dijkstra over the visibility graph: (distance, position, first waypoint).
+        queue: list[tuple[float, tuple[float, float], tuple[float, float] | None]] = [
+            (0.0, start, None)
+        ]
+        visited: set[tuple[float, float]] = set()
+        while queue:
+            travelled, node, first = heapq.heappop(queue)
+            if node == goal:
+                return first
+            if node in visited:
+                continue
+            visited.add(node)
+            for other in nodes:
+                if other in visited or not self._is_path_clear(node, other, radius, room):
+                    continue
+                # A corner the enemy is already standing on is not a waypoint.
+                waypoint = first
+                if waypoint is None and _distance(*start, *other) > 0.5:
+                    waypoint = other
+                heapq.heappush(
+                    queue, (travelled + _distance(*node, *other), other, waypoint)
+                )
+        return None
 
     def _update_hazards(
         self, dt: float, room: RoomData, player: PlayerState
@@ -696,12 +784,21 @@ class Stage07Exploration:
                         efx, efy, to_px, to_py, enemy.turn_rate * dt
                     )
                     enemy.facing_x, enemy.facing_y = nfx, nfy
+                    move_x, move_y = nfx, nfy
                     step = min(dist_to_player, enemy.speed * dt)
+                    # Facing (and so vision and advantage) is unaffected by the detour.
+                    waypoint = self._next_waypoint(
+                        enemy, (self.player_x, self.player_y), room
+                    )
+                    if waypoint is not None:
+                        wx, wy = waypoint[0] - enemy.x, waypoint[1] - enemy.y
+                        move_x, move_y = _normalize(wx, wy)
+                        step = min(step, math.hypot(wx, wy))
                     enemy.x, enemy.y = self._move_with_collision(
                         enemy.x,
                         enemy.y,
-                        nfx * step,
-                        nfy * step,
+                        move_x * step,
+                        move_y * step,
                         self.ENEMY_RADIUS,
                         room,
                     )

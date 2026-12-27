@@ -6,6 +6,7 @@ import unittest
 import pygame
 
 from src.core.input_manager import InputManager
+from src.shared.render import Canvas
 from src.states.game_state import GameState
 from src.scenes.stage_04_castlevania.stage_04_scene import Stage04Castlevania
 from tests.helpers import (
@@ -689,6 +690,38 @@ class TestStage04ModularArchitecture(unittest.TestCase):
         self.assertIsNotNone(GothicCandle(0.0, 0.0))
         self.assertIsNotNone(TrainingDummy(0.0, 0.0))
         self.assertIsNotNone(FloatingPopup(0.0, 0.0, "-1", (255, 255, 255), 0.5, 0.5))
+
+
+class TestStage04HdRendering(unittest.TestCase):
+    def setUp(self):
+        init_headless_pygame()
+        random.seed(42)
+
+    def test_scope_files_draw_only_through_shared_render_layer(self):
+        for folder in ("entities", "scenes"):
+            for path in (REPO_ROOT / "src" / folder / "stage_04_castlevania").glob("*.py"):
+                source = path.read_text(encoding="utf-8")
+                for banned in ("pygame.draw.", "pygame.Surface(", ".render(", "scale_of(surface) *"):
+                    self.assertNotIn(banned, source, f"{banned} in {path.name}")
+
+    def test_draws_world_boss_and_overlays_on_scaled_canvas_and_back(self):
+        stage, _, _, _ = _make_stage()
+        stage.enter("lobby")
+        canvas = Canvas((640, 360), 2)
+        stage.draw(canvas)
+        self.assertEqual(stage.minimap_base.scale, 2)
+
+        stage.boss.start_intro()
+        stage.boss.state = stage.boss.STATE_IDLE
+        stage.double_jump_collected = True
+        stage.seal_collected = True
+        stage.draw(canvas)
+        stage.seal_collected, stage.is_dead = False, True
+        stage.draw(canvas)
+        # The mini-map is hidden during the duel.
+        stage.boss.reset()
+        stage.draw(make_surface())
+        self.assertIsInstance(stage.minimap_base, pygame.Surface)
 
 
 if __name__ == "__main__":

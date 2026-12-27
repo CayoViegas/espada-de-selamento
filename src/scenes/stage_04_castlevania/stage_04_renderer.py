@@ -16,6 +16,7 @@ from src.core.constants import (
     COLOR_BLACK,
     COLOR_LIGHT_GRAY,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 from src.systems.stage_04_castlevania.stage_04_citadel_map import (
     MAP_COLS,
@@ -36,15 +37,15 @@ def draw_background(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> N
     """Renders Gothic night sky, full moon, and parallax silhouettes adapting to elevation."""
     surface.fill(stage.COLOR_SKY_TOP)
     horizon_y = max(40, int(INTERNAL_HEIGHT * 0.55 - cam_y * 0.15))
-    pygame.draw.rect(surface, stage.COLOR_SKY_MID, (0, horizon_y, INTERNAL_WIDTH, INTERNAL_HEIGHT - horizon_y))
+    gfx.rect(surface, stage.COLOR_SKY_MID, (0, horizon_y, INTERNAL_WIDTH, INTERNAL_HEIGHT - horizon_y))
 
     # Giant Gothic Full Moon
     moon_x = 500 - int(cam_x * 0.05)
     moon_y = 72 - int(cam_y * 0.06)
-    halo = pygame.Surface((96, 96), pygame.SRCALPHA)
-    pygame.draw.circle(halo, (220, 200, 180, 32), (48, 48), 44)
+    halo = gfx.layer(surface, (96, 96), pygame.SRCALPHA)
+    gfx.circle(halo, (220, 200, 180, 32), (48, 48), 44)
     surface.blit(halo, (moon_x - 48, moon_y - 48))
-    pygame.draw.circle(surface, stage.COLOR_MOON, (moon_x, moon_y), 26)
+    gfx.circle(surface, stage.COLOR_MOON, (moon_x, moon_y), 26)
 
     # Far parallax cathedral spires (factor 0.15)
     far_x = int(cam_x * 0.15)
@@ -53,8 +54,8 @@ def draw_background(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> N
         sx = tx - far_x
         if -70 <= sx <= INTERNAL_WIDTH + 70:
             base_y = 210 - far_y
-            pygame.draw.rect(surface, stage.COLOR_SILHOUETTE_FAR, (sx, base_y, 50, 260))
-            pygame.draw.polygon(surface, stage.COLOR_SILHOUETTE_FAR, [(sx - 4, base_y), (sx + 25, base_y - 54), (sx + 54, base_y)])
+            gfx.rect(surface, stage.COLOR_SILHOUETTE_FAR, (sx, base_y, 50, 260))
+            gfx.polygon(surface, stage.COLOR_SILHOUETTE_FAR, [(sx - 4, base_y), (sx + 25, base_y - 54), (sx + 54, base_y)])
 
     # Near parallax castle windows & arches (factor 0.35)
     near_x = int(cam_x * 0.35)
@@ -63,8 +64,8 @@ def draw_background(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> N
         sx = bx - near_x
         if -80 <= sx <= INTERNAL_WIDTH + 80:
             top_y = 240 - near_y
-            pygame.draw.rect(surface, stage.COLOR_SILHOUETTE_NEAR, (sx, top_y, 76, 260))
-            pygame.draw.rect(surface, (105, 42, 68), (sx + 32, top_y + 22, 12, 28), border_radius=5)
+            gfx.rect(surface, stage.COLOR_SILHOUETTE_NEAR, (sx, top_y, 76, 260))
+            gfx.rect(surface, (105, 42, 68), (sx + 32, top_y + 22, 12, 28), border_radius=5)
 
 
 def draw_visible_tiles(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> None:
@@ -87,49 +88,49 @@ def draw_visible_tiles(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -
             rect = pygame.Rect(sx, sy, TILE_SIZE, TILE_SIZE)
 
             if tile == TILE_SOLID:
-                pygame.draw.rect(surface, stage.COLOR_STONE_FILL, rect)
+                gfx.rect(surface, stage.COLOR_STONE_FILL, rect)
                 if r > 0 and grid[r - 1][c] != TILE_SOLID:
-                    pygame.draw.rect(surface, stage.COLOR_STONE_TOP, (sx, sy, TILE_SIZE, 4))
-                pygame.draw.rect(surface, stage.COLOR_STONE_BORDER, rect, width=1)
+                    gfx.rect(surface, stage.COLOR_STONE_TOP, (sx, sy, TILE_SIZE, 4))
+                gfx.rect(surface, stage.COLOR_STONE_BORDER, rect, width=1)
                 mortar_x = sx + (12 if (r + c) % 2 == 0 else 6)
-                pygame.draw.line(surface, stage.COLOR_STONE_BORDER, (mortar_x, sy + 5), (mortar_x, sy + TILE_SIZE - 2), 1)
+                gfx.rect(surface, stage.COLOR_STONE_BORDER, (mortar_x, sy + 5, 1, TILE_SIZE - 6))
 
             elif tile == TILE_ONE_WAY:
                 ledge = pygame.Rect(sx, sy, TILE_SIZE, 8)
-                pygame.draw.rect(surface, stage.COLOR_PLATFORM_WOOD, ledge)
-                pygame.draw.line(surface, stage.COLOR_PLATFORM_HIGHLIGHT, (sx, sy + 1), (sx + TILE_SIZE - 1, sy + 1), 2)
-                pygame.draw.rect(surface, COLOR_BLACK, ledge, width=1)
+                gfx.rect(surface, stage.COLOR_PLATFORM_WOOD, ledge)
+                gfx.rect(surface, stage.COLOR_PLATFORM_HIGHLIGHT, (sx, sy + 1, TILE_SIZE, 2))
+                gfx.rect(surface, COLOR_BLACK, ledge, width=1)
 
             elif tile == TILE_SPIKE:
                 for ox in (0, 12):
                     pts = [(sx + ox + 1, sy + TILE_SIZE), (sx + ox + 6, sy + 9), (sx + ox + 11, sy + TILE_SIZE)]
-                    pygame.draw.polygon(surface, stage.COLOR_SPIKE_STEEL, pts)
-                    pygame.draw.polygon(surface, COLOR_BLACK, pts, width=1)
+                    gfx.polygon(surface, stage.COLOR_SPIKE_STEEL, pts)
+                    gfx.polygon(surface, COLOR_BLACK, pts, width=1)
                     tip_pts = [(sx + ox + 4, sy + 14), (sx + ox + 6, sy + 9), (sx + ox + 8, sy + 14)]
-                    pygame.draw.polygon(surface, stage.COLOR_SPIKE_TIP, tip_pts)
+                    gfx.polygon(surface, stage.COLOR_SPIKE_TIP, tip_pts)
 
             elif tile == TILE_BOSS_GATE:
                 if stage.boss_gate_locked:
-                    pygame.draw.rect(surface, (36, 28, 42), rect)
+                    gfx.rect(surface, (36, 28, 42), rect)
                     for bx in (sx + 4, sx + 11, sx + 18):
-                        pygame.draw.line(surface, (115, 118, 138), (bx, sy), (bx, sy + TILE_SIZE), 3)
-                    pygame.draw.line(surface, COLOR_RED, (sx, sy + 12), (sx + TILE_SIZE, sy + 12), 2)
-                    pygame.draw.rect(surface, COLOR_GOLD, rect, width=1)
+                        gfx.rect(surface, (115, 118, 138), (bx - 1, sy, 3, TILE_SIZE + 1))
+                    gfx.rect(surface, COLOR_RED, (sx, sy + 12, TILE_SIZE + 1, 2))
+                    gfx.rect(surface, COLOR_GOLD, rect, width=1)
                 else:
                     pulse = int(45 + math.sin(stage.anim_time * 5.0) * 25)
-                    gate_surf = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
+                    gate_surf = gfx.layer(surface, (TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
                     gate_surf.fill((220, 60, 80, pulse))
                     surface.blit(gate_surf, (sx, sy))
-                    pygame.draw.line(surface, COLOR_GOLD, (sx + 2, sy), (sx + 2, sy + TILE_SIZE), 2)
-                    pygame.draw.line(surface, COLOR_GOLD, (sx + TILE_SIZE - 3, sy), (sx + TILE_SIZE - 3, sy + TILE_SIZE), 2)
+                    gfx.rect(surface, COLOR_GOLD, (sx + 2, sy, 2, TILE_SIZE + 1))
+                    gfx.rect(surface, COLOR_GOLD, (sx + TILE_SIZE - 3, sy, 2, TILE_SIZE + 1))
 
             elif tile == TILE_SECRET_WALL:
                 fill_col = COLOR_WHITE if stage.secret_wall_flash > 0 else (58, 52, 74)
-                pygame.draw.rect(surface, fill_col, rect)
-                pygame.draw.rect(surface, stage.COLOR_STONE_BORDER, rect, width=1)
+                gfx.rect(surface, fill_col, rect)
+                gfx.rect(surface, stage.COLOR_STONE_BORDER, rect, width=1)
                 damaged = stage.secret_wall_hp < stage.SECRET_WALL_MAX_HP
                 crack_col = COLOR_PURPLE if damaged else (22, 16, 30)
-                pygame.draw.lines(
+                gfx.lines(
                     surface,
                     crack_col,
                     False,
@@ -137,7 +138,7 @@ def draw_visible_tiles(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -
                     2 if damaged else 1,
                 )
                 if damaged:
-                    pygame.draw.line(surface, COLOR_GOLD, (sx + 12, sy + 9), (sx + 21, sy + 13), 1)
+                    gfx.line(surface, COLOR_GOLD, (sx + 12, sy + 9), (sx + 21, sy + 13), 1)
 
 
 def draw_checkpoints(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> None:
@@ -149,19 +150,19 @@ def draw_checkpoints(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> 
             continue
 
         # Iron brazier pedestal
-        pygame.draw.rect(surface, (62, 66, 80), (cx - 4, cy - 16, 8, 16))
-        pygame.draw.polygon(surface, (85, 90, 108), [(cx - 9, cy - 20), (cx + 9, cy - 20), (cx + 5, cy - 13), (cx - 5, cy - 13)])
-        pygame.draw.line(surface, COLOR_BLACK, (cx - 9, cy - 20), (cx + 9, cy - 20), 1)
+        gfx.rect(surface, (62, 66, 80), (cx - 4, cy - 16, 8, 16))
+        gfx.polygon(surface, (85, 90, 108), [(cx - 9, cy - 20), (cx + 9, cy - 20), (cx + 5, cy - 13), (cx - 5, cy - 13)])
+        gfx.rect(surface, COLOR_BLACK, (cx - 9, cy - 20, 19, 1))
 
         if cp.is_active:
             flicker = math.sin(stage.anim_time * 16.0) * 2.5
-            halo = pygame.Surface((36, 36), pygame.SRCALPHA)
-            pygame.draw.circle(halo, (60, 210, 230, 75), (18, 18), 16)
+            halo = gfx.layer(surface, (36, 36), pygame.SRCALPHA)
+            gfx.circle(halo, (60, 210, 230, 75), (18, 18), 16)
             surface.blit(halo, (cx - 18, cy - 42))
             flame_pts = [(cx - 6, cy - 20), (cx, cy - 34 - int(flicker)), (cx + 6, cy - 20)]
-            pygame.draw.polygon(surface, COLOR_CYAN, flame_pts)
+            gfx.polygon(surface, COLOR_CYAN, flame_pts)
             inner_pts = [(cx - 3, cy - 20), (cx, cy - 29 - int(flicker * 0.6)), (cx + 3, cy - 20)]
-            pygame.draw.polygon(surface, COLOR_GOLD, inner_pts)
+            gfx.polygon(surface, COLOR_GOLD, inner_pts)
         else:
             TextRenderer.draw_text(surface, "CHECKPOINT", cx, cy - 34, size=10, color=COLOR_LIGHT_GRAY, align="center")
 
@@ -175,16 +176,16 @@ def draw_secret_portal(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -
     cx, cy = portal.center
     pulse = int(math.sin(stage.anim_time * 5.0) * 3)
 
-    aura = pygame.Surface((portal.width + 24, portal.height + 24), pygame.SRCALPHA)
-    pygame.draw.ellipse(aura, (150, 60, 230, 85), (0, 0, portal.width + 24, portal.height + 24))
+    aura = gfx.layer(surface, (portal.width + 24, portal.height + 24), pygame.SRCALPHA)
+    gfx.ellipse(aura, (150, 60, 230, 85), (0, 0, portal.width + 24, portal.height + 24))
     surface.blit(aura, (portal.left - 12, portal.top - 12))
 
-    pygame.draw.ellipse(surface, (42, 16, 68), portal)
-    pygame.draw.ellipse(surface, COLOR_PURPLE, portal, width=3)
+    gfx.ellipse(surface, (42, 16, 68), portal)
+    gfx.ellipse(surface, COLOR_PURPLE, portal, width=3)
     inner = portal.inflate(-10 + pulse, -14 + pulse)
     if inner.width > 4 and inner.height > 4:
-        pygame.draw.ellipse(surface, COLOR_CYAN, inner, width=2)
-    pygame.draw.circle(surface, COLOR_GOLD, (cx, cy), 4)
+        gfx.ellipse(surface, COLOR_CYAN, inner, width=2)
+    gfx.circle(surface, COLOR_GOLD, (cx, cy), 4)
 
     if stage.player.get_rect().colliderect(stage.level.secret_portal_rect):
         TextRenderer.draw_text(surface, "★ [▲ / E] PORTAL SECRETO (LOBBY) ★", cx, portal.top - 18, size=12, color=COLOR_GOLD, align="center")
@@ -198,23 +199,23 @@ def draw_fourth_seal(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> 
     sx = int(stage.level.fourth_seal_pos[0] - cam_x)
     sy = int(stage.level.fourth_seal_pos[1] + bob - cam_y)
 
-    halo = pygame.Surface((56, 56), pygame.SRCALPHA)
+    halo = gfx.layer(surface, (56, 56), pygame.SRCALPHA)
     alpha = int(95 + math.sin(stage.anim_time * 5.5) * 35)
-    pygame.draw.circle(halo, (235, 70, 95, alpha), (28, 28), 24)
-    pygame.draw.circle(halo, (255, 215, 80, alpha), (28, 28), 16)
+    gfx.circle(halo, (235, 70, 95, alpha), (28, 28), 24)
+    gfx.circle(halo, (255, 215, 80, alpha), (28, 28), 16)
     surface.blit(halo, (sx - 28, sy - 28))
 
     for i in range(4):
         ang = stage.anim_time * 3.0 + i * (math.pi * 0.5)
         mx = sx + int(math.cos(ang) * 18)
         my = sy + int(math.sin(ang) * 9)
-        pygame.draw.circle(surface, COLOR_GOLD, (mx, my), 2)
+        gfx.circle(surface, COLOR_GOLD, (mx, my), 2)
 
-    pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), 12, width=2)
-    pygame.draw.circle(surface, COLOR_RED, (sx, sy), 9)
+    gfx.circle(surface, COLOR_GOLD, (sx, sy), 12, width=2)
+    gfx.circle(surface, COLOR_RED, (sx, sy), 9)
     diamond = [(sx, sy - 6), (sx + 6, sy), (sx, sy + 6), (sx - 6, sy)]
-    pygame.draw.polygon(surface, COLOR_CYAN, diamond)
-    pygame.draw.circle(surface, COLOR_WHITE, (sx, sy), 2)
+    gfx.polygon(surface, COLOR_CYAN, diamond)
+    gfx.circle(surface, COLOR_WHITE, (sx, sy), 2)
 
     TextRenderer.draw_text(
         surface,

@@ -11,6 +11,7 @@ from src.core.constants import (
     COLOR_RED,
     COLOR_WHITE,
 )
+from src.shared.render import gfx
 
 
 class Pedestal:
@@ -54,13 +55,13 @@ class Pedestal:
 
     def draw(self, surface: pygame.Surface, is_cleared: bool = False):
         # Stone base
-        pygame.draw.rect(
+        gfx.rect(
             surface,
             COLOR_DARK_GRAY,
             (self.x - 18, self.y - 12, self.BASE_WIDTH, self.BASE_HEIGHT),
             border_radius=4,
         )
-        pygame.draw.rect(
+        gfx.rect(
             surface,
             (45, 50, 68),
             (self.x - 16, self.y - 10, self.BASE_WIDTH - 4, self.BASE_HEIGHT - 4),
@@ -72,21 +73,21 @@ class Pedestal:
         glow_size = int(self.PEDESTAL_RADIUS + pulse_offset) if self.is_ready else self.PEDESTAL_RADIUS - 4
         portal_color = self.color if self.is_ready else COLOR_MID_GRAY
 
-        pygame.draw.circle(surface, portal_color, (self.x, self.y), glow_size, width=2)
+        gfx.circle(surface, portal_color, (self.x, self.y), glow_size, width=2)
         inner_color = (
             min(255, portal_color[0] + 50),
             min(255, portal_color[1] + 50),
             min(255, portal_color[2] + 50),
         ) if self.is_ready else (40, 40, 45)
-        pygame.draw.circle(surface, inner_color, (self.x, self.y), 6)
+        gfx.circle(surface, inner_color, (self.x, self.y), 6)
 
         # Floating golden seal crest above cleared stages
         if is_cleared:
             bob = int(math.sin(self.pulse * 1.4) * 2)
             cy = self.y - 22 + bob
             crest = [(self.x, cy - 5), (self.x + 5, cy), (self.x, cy + 5), (self.x - 5, cy)]
-            pygame.draw.polygon(surface, COLOR_GOLD, crest)
-            pygame.draw.polygon(surface, COLOR_WHITE, crest, width=1)
+            gfx.polygon(surface, COLOR_GOLD, crest)
+            gfx.polygon(surface, COLOR_WHITE, crest, width=1)
 
 
 def create_default_pedestals() -> list[Pedestal]:

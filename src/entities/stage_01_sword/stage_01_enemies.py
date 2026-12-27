@@ -14,6 +14,7 @@ from src.core.constants import (
     COLOR_BLACK,
 )
 from src.entities.stage_01_sword.stage_01_objects import DarkProjectile
+from src.shared.render import gfx
 
 
 class BaseEnemy:
@@ -116,9 +117,9 @@ class BaseEnemy:
         bar_h = 3
         bar_x = px - bar_w // 2
         bar_y = py - self.radius - 6
-        pygame.draw.rect(surface, COLOR_BLACK, (bar_x - 1, bar_y - 1, bar_w + 2, bar_h + 2))
+        gfx.rect(surface, COLOR_BLACK, (bar_x - 1, bar_y - 1, bar_w + 2, bar_h + 2))
         fill_w = max(0, int((self.hp / self.max_hp) * bar_w))
-        pygame.draw.rect(surface, COLOR_RED, (bar_x, bar_y, fill_w, bar_h))
+        gfx.rect(surface, COLOR_RED, (bar_x, bar_y, fill_w, bar_h))
 
 
 class ChaserEnemy(BaseEnemy):
@@ -164,15 +165,15 @@ class ChaserEnemy(BaseEnemy):
         px = int(self.x + offset_x)
         py = int(self.y + offset_y)
 
-        shadow_surf = pygame.Surface((self.radius * 2, 8), pygame.SRCALPHA)
-        pygame.draw.ellipse(shadow_surf, (0, 0, 0, 90), (0, 0, self.radius * 2, 8))
+        shadow_surf = gfx.layer(surface, (self.radius * 2, 8), pygame.SRCALPHA)
+        gfx.ellipse(shadow_surf, (0, 0, 0, 90), (0, 0, self.radius * 2, 8))
         surface.blit(shadow_surf, (px - self.radius, py + self.radius - 4))
 
         body_color = COLOR_WHITE if self.flash_timer > 0 else (190, 45, 80)
-        pygame.draw.circle(surface, body_color, (px, py), self.radius)
+        gfx.circle(surface, body_color, (px, py), self.radius)
 
-        pygame.draw.circle(surface, COLOR_GOLD, (px - 4, py - 3), 2)
-        pygame.draw.circle(surface, COLOR_GOLD, (px + 4, py - 3), 2)
+        gfx.circle(surface, COLOR_GOLD, (px - 4, py - 3), 2)
+        gfx.circle(surface, COLOR_GOLD, (px + 4, py - 3), 2)
 
         self.draw_health_bar(surface, px, py)
 
@@ -250,8 +251,8 @@ class SpitterEnemy(BaseEnemy):
         px = int(self.x + offset_x)
         py = int(self.y + offset_y)
 
-        shadow_surf = pygame.Surface((self.radius * 2, 8), pygame.SRCALPHA)
-        pygame.draw.ellipse(shadow_surf, (0, 0, 0, 90), (0, 0, self.radius * 2, 8))
+        shadow_surf = gfx.layer(surface, (self.radius * 2, 8), pygame.SRCALPHA)
+        gfx.ellipse(shadow_surf, (0, 0, 0, 90), (0, 0, self.radius * 2, 8))
         surface.blit(shadow_surf, (px - self.radius, py + self.radius - 4))
 
         body_color = COLOR_WHITE if self.flash_timer > 0 else (90, 40, 150)
@@ -261,12 +262,12 @@ class SpitterEnemy(BaseEnemy):
             (px, py + self.radius),
             (px - self.radius, py),
         ]
-        pygame.draw.polygon(surface, body_color, pts)
+        gfx.polygon(surface, body_color, pts)
         border_col = COLOR_PINK if self.is_charging else COLOR_PURPLE
-        pygame.draw.polygon(surface, border_col, pts, width=2)
+        gfx.polygon(surface, border_col, pts, width=2)
 
         eye_color = COLOR_GOLD if self.is_charging else COLOR_CYAN
         eye_radius = 4 if self.is_charging else 2
-        pygame.draw.circle(surface, eye_color, (px, py), eye_radius)
+        gfx.circle(surface, eye_color, (px, py), eye_radius)
 
         self.draw_health_bar(surface, px, py)

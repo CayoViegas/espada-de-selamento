@@ -10,6 +10,7 @@ from src.core.constants import (
     INTERNAL_HEIGHT,
     WINDOW_WIDTH,
     WINDOW_HEIGHT,
+    RENDER_SCALE,
     FPS,
     WINDOW_TITLE,
     COLOR_BLACK,
@@ -17,6 +18,7 @@ from src.core.constants import (
 from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
 from src.states.game_state import GameState
+from src.shared.render import Canvas
 
 # Stage registrations
 from src.scenes.lobby.lobby_stage import LobbyStage
@@ -41,8 +43,8 @@ class Engine:
         self.window = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.RESIZABLE)
         pygame.display.set_caption(WINDOW_TITLE)
 
-        # Internal rendering surface (fixed retro resolution)
-        self.internal_surface = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT))
+        # Internal canvas: 640x360 logical coordinates rasterized at 1280x720
+        self.internal_surface = Canvas((INTERNAL_WIDTH, INTERNAL_HEIGHT), RENDER_SCALE)
 
         self.clock = pygame.time.Clock()
         self.is_running = True
@@ -109,7 +111,7 @@ class Engine:
         offset_x = (win_w - scaled_w) // 2
         offset_y = (win_h - scaled_h) // 2
 
-        scaled_surf = pygame.transform.scale(self.internal_surface, (scaled_w, scaled_h))
+        scaled_surf = pygame.transform.scale(self.internal_surface.surface, (scaled_w, scaled_h))
 
         self.window.fill(COLOR_BLACK)
         self.window.blit(scaled_surf, (offset_x, offset_y))

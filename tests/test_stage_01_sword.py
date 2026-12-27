@@ -3,12 +3,15 @@ import ast
 import importlib
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import pygame
 
 from src.core.constants import INTERNAL_WIDTH
 from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
 from src.scenes.stage_01_sword.stage_01_scene import Stage01Sword
+from src.shared.render import Canvas
+from src.shared.ui.text_renderer import TextRenderer
 from src.states.game_state import GameState
 from tests.helpers import (
     clear_frame_keys,
@@ -427,6 +430,45 @@ class TestStage01ModularArchitectureAndUnits(unittest.TestCase):
             elif name == "scene":
                 self.assertIn("src.systems.stage_01_sword.stage_01_room_generator", top_imports)
                 self.assertIn("src.scenes.stage_01_sword.stage_01_renderer", top_imports)
+
+
+class TestStage01ScaleLayer(unittest.TestCase):
+    """spec-007: all drawing goes through the shared scale layer."""
+
+    SCOPE = ('scenes/stage_01_sword', 'entities/stage_01_sword', 'systems/stage_01_sword')
+
+    def setUp(self):
+        init_headless_pygame()
+
+    def test_scope_has_no_direct_pygame_drawing(self):
+        root = Path(__file__).resolve().parents[1] / "src"
+        files = [f for d in self.SCOPE for f in (root / d).rglob("*.py")]
+        self.assertTrue(files)
+        for file in files:
+            source = file.read_text(encoding="utf-8")
+            for forbidden in ("pygame.draw.", "pygame.Surface(", "font.render"):
+                self.assertNotIn(forbidden, source, file.name)
+
+    def test_every_state_draws_on_scaled_canvas(self):
+        stage, _, _, _ = _make_stage()
+        stage.enter("lobby")
+        canvas = Canvas((640, 360), 2)
+        for room in range(len(stage.rooms)):
+            stage._load_room(room)
+            for facing in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                stage.facing, stage.is_attacking = facing, True
+                stage.draw(canvas)
+        stage.is_dead = True
+        stage.draw(canvas)
+        stage.is_dead, stage.is_stage_cleared = False, True
+        stage.draw(canvas)
+
+    def test_hud_panel_does_not_cover_north_door(self):
+        stage, _, _, _ = _make_stage()
+        stage.enter("lobby")
+        with patch.object(TextRenderer, "draw_panel") as panel:
+            stage.draw(make_surface())
+        self.assertFalse(panel.call_args_list[0].args[1].colliderect(stage.current_room.door_rect))
 
 
 if __name__ == "__main__":

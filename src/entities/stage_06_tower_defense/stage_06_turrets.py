@@ -19,6 +19,7 @@ from src.core.constants import (
     COLOR_GREEN,
 )
 from src.shared.fx.effects import ParticleEmitter
+from src.shared.render import gfx
 
 
 class TurretShot:
@@ -97,26 +98,26 @@ class TurretShot:
             tr = max(2, int(self.radius * ratio * 0.8))
             tsx = int(tx - cam_x + off_x)
             tsy = int(ty + off_y)
-            t_surf = pygame.Surface((tr * 2 + 2, tr * 2 + 2), pygame.SRCALPHA)
-            pygame.draw.circle(t_surf, (*trail_col, int(130 * ratio)), (tr + 1, tr + 1), tr)
+            t_surf = gfx.layer(surface, (tr * 2 + 2, tr * 2 + 2), pygame.SRCALPHA)
+            gfx.circle(t_surf, (*trail_col, int(130 * ratio)), (tr + 1, tr + 1), tr)
             surface.blit(t_surf, (tsx - tr - 1, tsy - tr - 1))
 
         # Shot visual scales markedly from Nv. 1 -> Nv. 2 -> Nv. 3!
         if self.level == 1:
-            pygame.draw.circle(surface, COLOR_CYAN, (sx, sy), self.radius)
-            pygame.draw.circle(surface, COLOR_WHITE, (sx, sy), max(2, self.radius - 2))
+            gfx.circle(surface, COLOR_CYAN, (sx, sy), self.radius)
+            gfx.circle(surface, COLOR_WHITE, (sx, sy), max(2, self.radius - 2))
         elif self.level == 2:
-            pygame.draw.circle(surface, COLOR_CYAN, (sx, sy), self.radius + 1)
-            pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), self.radius - 1)
-            pygame.draw.circle(surface, COLOR_WHITE, (sx, sy), 3)
+            gfx.circle(surface, COLOR_CYAN, (sx, sy), self.radius + 1)
+            gfx.circle(surface, COLOR_GOLD, (sx, sy), self.radius - 1)
+            gfx.circle(surface, COLOR_WHITE, (sx, sy), 3)
         else:
             # Massive piercing Nv. 3 solar-gold arcane blast!
-            aura = pygame.Surface((self.radius * 2 + 12, self.radius * 2 + 12), pygame.SRCALPHA)
-            pygame.draw.circle(aura, (*COLOR_ORANGE, 125), (self.radius + 6, self.radius + 6), self.radius + 5)
+            aura = gfx.layer(surface, (self.radius * 2 + 12, self.radius * 2 + 12), pygame.SRCALPHA)
+            gfx.circle(aura, (*COLOR_ORANGE, 125), (self.radius + 6, self.radius + 6), self.radius + 5)
             surface.blit(aura, (sx - self.radius - 6, sy - self.radius - 6))
-            pygame.draw.circle(surface, COLOR_ORANGE, (sx, sy), self.radius)
-            pygame.draw.circle(surface, COLOR_GOLD, (sx, sy), self.radius - 2)
-            pygame.draw.circle(surface, COLOR_WHITE, (sx, sy), 4)
+            gfx.circle(surface, COLOR_ORANGE, (sx, sy), self.radius)
+            gfx.circle(surface, COLOR_GOLD, (sx, sy), self.radius - 2)
+            gfx.circle(surface, COLOR_WHITE, (sx, sy), 4)
 
 
 class FixedTurret:
@@ -251,43 +252,43 @@ class FixedTurret:
 
         # Tier 3 golden aura
         if self.level == 3:
-            aura = pygame.Surface((42, 42), pygame.SRCALPHA)
+            aura = gfx.layer(surface, (42, 42), pygame.SRCALPHA)
             alpha = int(58 + math.sin(self.anim_time * 5.0) * 20)
-            pygame.draw.circle(aura, (*COLOR_GOLD, alpha), (21, 21), 19)
+            gfx.circle(aura, (*COLOR_GOLD, alpha), (21, 21), 19)
             surface.blit(aura, (sx - 21, ty - 14))
 
         # Armored stone/metal pedestal base (widens slightly at higher tiers)
         base_w = 24 + (self.level - 1) * 4
-        pygame.draw.rect(surface, base_col, (sx - base_w // 2, gy - 16, base_w, 16), border_radius=3)
-        pygame.draw.rect(surface, trim_col, (sx - base_w // 2, gy - 16, base_w, 16), width=2 if self.level >= 2 else 1, border_radius=3)
+        gfx.rect(surface, base_col, (sx - base_w // 2, gy - 16, base_w, 16), border_radius=3)
+        gfx.rect(surface, trim_col, (sx - base_w // 2, gy - 16, base_w, 16), width=2 if self.level >= 2 else 1, border_radius=3)
 
         # Rotating Cannon Barrel (grows thicker & longer by level!)
         barrel_len = 15.0 + self.level * 2.5 - self.recoil
         barrel_w = 3 + self.level * 2
         bx = int(sx + math.cos(self.aim_angle) * barrel_len)
         by = int(ty + math.sin(self.aim_angle) * barrel_len)
-        pygame.draw.line(surface, (36, 42, 62), (sx, ty), (bx, by), barrel_w + 2)
-        pygame.draw.line(surface, trim_col, (sx, ty), (bx, by), barrel_w)
+        gfx.line(surface, (36, 42, 62), (sx, ty), (bx, by), barrel_w + 2)
+        gfx.line(surface, trim_col, (sx, ty), (bx, by), barrel_w)
 
         # Central Arcane Core Sphere
         core_r = 6 + self.level
         core_col = COLOR_ORANGE if self.level == 3 else (COLOR_GOLD if self.level == 2 else COLOR_CYAN)
-        pygame.draw.circle(surface, (28, 32, 48), (sx, ty), core_r + 2)
-        pygame.draw.circle(surface, core_col, (sx, ty), core_r)
-        pygame.draw.circle(surface, COLOR_WHITE, (sx, ty), max(2, core_r - 3))
+        gfx.circle(surface, (28, 32, 48), (sx, ty), core_r + 2)
+        gfx.circle(surface, core_col, (sx, ty), core_r)
+        gfx.circle(surface, COLOR_WHITE, (sx, ty), max(2, core_r - 3))
 
         # Level Stars / Pips below base
         for i in range(self.level):
             px = sx - (self.level - 1) * 4 + i * 8
-            pygame.draw.circle(surface, COLOR_GOLD, (px, gy - 5), 2)
+            gfx.circle(surface, COLOR_GOLD, (px, gy - 5), 2)
 
         # Mini HP Bar above turret whenever damaged
         if self.hp < self.max_hp:
             bw = 28
             fill = max(0, int(bw * (self.hp / self.max_hp)))
-            pygame.draw.rect(surface, COLOR_DARK_GRAY, (sx - bw // 2, ty - 18, bw, 4))
+            gfx.rect(surface, COLOR_DARK_GRAY, (sx - bw // 2, ty - 18, bw, 4))
             hp_col = COLOR_GREEN if self.hp > self.max_hp * 0.45 else COLOR_RED
-            pygame.draw.rect(surface, hp_col, (sx - bw // 2, ty - 18, fill, 4))
+            gfx.rect(surface, hp_col, (sx - bw // 2, ty - 18, fill, 4))
 
 
 @dataclass

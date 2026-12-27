@@ -31,5 +31,5 @@ class BaseStage(ABC):
 
     @abstractmethod
     def draw(self, surface: pygame.Surface):
-        """Renders the stage onto the virtual retro surface (640x360)."""
+        """Renders the stage onto the virtual surface using logical 640x360 coordinates."""
         pass

@@ -15,6 +15,7 @@ from src.core.constants import (
     COLOR_GOLD,
     COLOR_PURPLE,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -164,17 +165,17 @@ class PatrolBeetle(GridEnemy):
         cy = int(self.pixel_y - bob + off_y)
 
         # Ground Shadow
-        shadow_surf = pygame.Surface((14, 5), pygame.SRCALPHA)
-        pygame.draw.ellipse(shadow_surf, (0, 0, 0, 95), (0, 0, 14, 5))
+        shadow_surf = gfx.layer(surface, (14, 5), pygame.SRCALPHA)
+        gfx.ellipse(shadow_surf, (0, 0, 0, 95), (0, 0, 14, 5))
         surface.blit(shadow_surf, (cx - 7, int(self.pixel_y + 4 + off_y)))
 
         # Rounded Beetle Shell
-        pygame.draw.circle(surface, self.COLOR_SHELL, (cx, cy), self.BODY_RADIUS)
-        pygame.draw.circle(surface, self.COLOR_SHELL_DARK, (cx, cy), self.BODY_RADIUS, width=2)
+        gfx.circle(surface, self.COLOR_SHELL, (cx, cy), self.BODY_RADIUS)
+        gfx.circle(surface, self.COLOR_SHELL_DARK, (cx, cy), self.BODY_RADIUS, width=2)
 
         # Back Highlight Spots
         fx, fy = self.facing
-        pygame.draw.circle(surface, self.COLOR_SHELL_SPOT, (cx - fx * 3, cy - fy * 3 - 1), 2)
+        gfx.circle(surface, self.COLOR_SHELL_SPOT, (cx - fx * 3, cy - fy * 3 - 1), 2)
 
         # Directional Eyes
         perp_x, perp_y = -fy, fx
@@ -183,10 +184,10 @@ class PatrolBeetle(GridEnemy):
         left_eye = (int(eye_center_x + perp_x * 3), int(eye_center_y + perp_y * 3))
         right_eye = (int(eye_center_x - perp_x * 3), int(eye_center_y - perp_y * 3))
 
-        pygame.draw.circle(surface, COLOR_WHITE, left_eye, 2)
-        pygame.draw.circle(surface, COLOR_WHITE, right_eye, 2)
-        pygame.draw.circle(surface, COLOR_BLACK, left_eye, 1)
-        pygame.draw.circle(surface, COLOR_BLACK, right_eye, 1)
+        gfx.circle(surface, COLOR_WHITE, left_eye, 2)
+        gfx.circle(surface, COLOR_WHITE, right_eye, 2)
+        gfx.circle(surface, COLOR_BLACK, left_eye, 1)
+        gfx.circle(surface, COLOR_BLACK, right_eye, 1)
 
 
 class EchoStalker(GridEnemy):
@@ -300,14 +301,14 @@ class EchoStalker(GridEnemy):
         cy = int(self.pixel_y - hover + off_y)
 
         # Ground Shadow
-        shadow_surf = pygame.Surface((14, 5), pygame.SRCALPHA)
-        pygame.draw.ellipse(shadow_surf, (0, 0, 0, 110), (0, 0, 14, 5))
+        shadow_surf = gfx.layer(surface, (14, 5), pygame.SRCALPHA)
+        gfx.ellipse(shadow_surf, (0, 0, 0, 110), (0, 0, 14, 5))
         surface.blit(shadow_surf, (cx - 7, int(self.pixel_y + 5 + off_y)))
 
         # Chase Crimson Aura Ring
         if self.is_chasing:
-            aura_surf = pygame.Surface((24, 24), pygame.SRCALPHA)
-            pygame.draw.circle(aura_surf, (230, 50, 70, 95), (12, 12), 11)
+            aura_surf = gfx.layer(surface, (24, 24), pygame.SRCALPHA)
+            gfx.circle(aura_surf, (230, 50, 70, 95), (12, 12), 11)
             surface.blit(aura_surf, (cx - 12, cy - 12))
 
         # Jagged Shadow Hood Diamond Body
@@ -320,15 +321,15 @@ class EchoStalker(GridEnemy):
             (cx - 8, cy),      # Left shoulder
         ]
         border_col = COLOR_RED if self.is_chasing else self.COLOR_CLOAK_BORDER
-        pygame.draw.polygon(surface, self.COLOR_CLOAK, pts)
-        pygame.draw.polygon(surface, border_col, pts, width=2)
+        gfx.polygon(surface, self.COLOR_CLOAK, pts)
+        gfx.polygon(surface, border_col, pts, width=2)
 
         # Piercing Glowing Eyes
         fx, fy = self.facing
         eye_col = self.COLOR_EYE_CHASE if self.is_chasing else self.COLOR_EYE_PATROL
         eye_y = cy - 1 + fy * 2
-        pygame.draw.circle(surface, eye_col, (cx - 3 + fx * 2, eye_y), 2)
-        pygame.draw.circle(surface, eye_col, (cx + 3 + fx * 2, eye_y), 2)
+        gfx.circle(surface, eye_col, (cx - 3 + fx * 2, eye_y), 2)
+        gfx.circle(surface, eye_col, (cx + 3 + fx * 2, eye_y), 2)
 
         # Alert "!" indicator when actively pursuing player
         if self.is_chasing:

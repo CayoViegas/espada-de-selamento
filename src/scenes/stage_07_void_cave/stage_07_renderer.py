@@ -27,6 +27,7 @@ from src.scenes.stage_07_void_cave.stage_07_hud import (
     draw_odometer,
     get_battle_layout,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 from src.systems.stage_07_void_cave.stage_07_combat import CombatSession
 from src.systems.stage_07_void_cave.stage_07_exploration import Stage07Exploration
@@ -88,15 +89,15 @@ def _draw_enemy_map_entity(
         indicator_col = tier_col
 
     cone_size = int(cone_r * 2) + 8
-    cone_surf = pygame.Surface((cone_size, cone_size), pygame.SRCALPHA)
+    cone_surf = gfx.layer(surface, (cone_size, cone_size), pygame.SRCALPHA)
     oc = cone_size // 2
     pts: list[tuple[int, int]] = [(oc, oc)]
     steps = 8
     for i in range(steps + 1):
         ang = base_angle - half_angle + (2.0 * half_angle * i / steps)
         pts.append((oc + int(math.cos(ang) * cone_r), oc + int(math.sin(ang) * cone_r)))
-    pygame.draw.polygon(cone_surf, cone_rgba, pts)
-    pygame.draw.lines(cone_surf, indicator_col, True, pts, 1)
+    gfx.polygon(cone_surf, cone_rgba, pts)
+    gfx.lines(cone_surf, indicator_col, True, pts, 1)
     surface.blit(cone_surf, (ex - oc, ey - oc))
 
     # Facing chevron
@@ -104,14 +105,14 @@ def _draw_enemy_map_entity(
     cone_tip = (int(ex + nx * 22), int(ey + ny * 22))
     cone_left = (int(ex + nx * 13 + perp_x * 8), int(ey + ny * 13 + perp_y * 8))
     cone_right = (int(ex + nx * 13 - perp_x * 8), int(ey + ny * 13 - perp_y * 8))
-    pygame.draw.polygon(surface, indicator_col, [cone_tip, cone_left, cone_right], 1)
+    gfx.polygon(surface, indicator_col, [cone_tip, cone_left, cone_right], 1)
 
     # Subtle tier ring around enemy
     ring_r = 16 if enemy.is_boss else 13
-    pygame.draw.circle(surface, indicator_col, (ex, ey), ring_r, 1)
+    gfx.circle(surface, indicator_col, (ex, ey), ring_r, 1)
 
     sprite_size = (32, 32) if enemy.is_boss else (24, 24)
-    sprite = media.get_or_create_map_sprite(enemy.sprite_key, size=sprite_size)
+    sprite = media.get_or_create_map_sprite(enemy.sprite_key, size=sprite_size, target=surface)
     bob = int(math.sin(elapsed * 4.0 + ex) * 1.5)
     surface.blit(sprite, sprite.get_rect(center=(ex, ey + bob)))
 
@@ -141,7 +142,7 @@ def _draw_player_strike_arc(
     inner_r = outer_r * 0.48
 
     arc_size = int(outer_r * 2) + 12
-    arc_surf = pygame.Surface((arc_size, arc_size), pygame.SRCALPHA)
+    arc_surf = gfx.layer(surface, (arc_size, arc_size), pygame.SRCALPHA)
     c = arc_size // 2
 
     start_ang = base_angle - half_arc
@@ -158,12 +159,12 @@ def _draw_player_strike_arc(
 
     poly = outer_pts + list(reversed(inner_pts))
     if len(poly) >= 3:
-        pygame.draw.polygon(arc_surf, (130, 235, 255, alpha), poly)
-        pygame.draw.lines(arc_surf, (255, 235, 140, min(255, alpha + 45)), False, outer_pts, 2)
+        gfx.polygon(arc_surf, (130, 235, 255, alpha), poly)
+        gfx.lines(arc_surf, (255, 235, 140, min(255, alpha + 45)), False, outer_pts, 2)
 
     tip_x = c + int(math.cos(sweep_end) * outer_r)
     tip_y = c + int(math.sin(sweep_end) * outer_r)
-    pygame.draw.line(arc_surf, (255, 255, 255, min(255, alpha + 50)), (c, c), (tip_x, tip_y), 2)
+    gfx.line(arc_surf, (255, 255, 255, min(255, alpha + 50)), (c, c), (tip_x, tip_y), 2)
     surface.blit(arc_surf, (px - c, py - c))
 
 
@@ -193,16 +194,16 @@ def draw_exploration(
         for gx in range(0, INTERNAL_WIDTH, 32):
             for gy in range(44, INTERNAL_HEIGHT - 44, 32):
                 if (gx // 32 + gy // 32) % 2 == 0:
-                    pygame.draw.rect(surface, tile_alt, (gx, gy, 32, 32))
+                    gfx.rect(surface, tile_alt, (gx, gy, 32, 32))
 
     # Status hazards (e.g., Névoa de Vertigem in Sala 3)
     for hazard in room.hazards:
         hx, hy, hw, hh = hazard.rect
         pulse = 90 + int(math.sin(elapsed * 4.5) * 35)
-        mist = pygame.Surface((hw, hh), pygame.SRCALPHA)
+        mist = gfx.layer(surface, (hw, hh), pygame.SRCALPHA)
         mist.fill((145, 45, 205, pulse))
         surface.blit(mist, (hx, hy))
-        pygame.draw.rect(surface, (205, 110, 255), (hx, hy, hw, hh), 1)
+        gfx.rect(surface, (205, 110, 255), (hx, hy, hw, hh), 1)
 
     # Walls
     wall_tile = media.get_tile("wall_void")
@@ -211,24 +212,26 @@ def draw_exploration(
         if wall_tile is not None:
             surface.blit(pygame.transform.scale(wall_tile, (ww, wh)), rect)
         else:
-            pygame.draw.rect(surface, VOID_WALL_BASE, rect)
-            pygame.draw.rect(surface, VOID_WALL_RIM, rect, 2)
+            gfx.rect(surface, VOID_WALL_BASE, rect)
+            gfx.rect(surface, VOID_WALL_RIM, rect, 2)
 
     # Exits
     for room_exit in room.exits:
         ex, ey, ew, eh = room_exit.rect
         pulse = int(math.sin(elapsed * 4.0) * 18)
         exit_col = (min(255, 76 + pulse), 48, min(255, 142 + pulse))
-        pygame.draw.rect(surface, exit_col, (ex, ey, ew, eh))
-        pygame.draw.rect(surface, COLOR_PURPLE, (ex, ey, ew, eh), 2)
+        gfx.rect(surface, exit_col, (ex, ey, ew, eh))
+        gfx.rect(surface, COLOR_PURPLE, (ex, ey, ew, eh), 2)
         if room_exit.label:
-            lx = ex + ew + 4 if ex < INTERNAL_WIDTH // 2 else ex - 4
-            align = "midleft" if ex < INTERNAL_WIDTH // 2 else "midright"
+            # Above the doorway: the player arrives level with its middle.
+            left_side = ex < INTERNAL_WIDTH // 2
+            lx = ex + 4 if left_side else ex + ew - 4
+            align = "bottomleft" if left_side else "bottomright"
             TextRenderer.draw_text(
                 surface,
                 room_exit.label,
                 lx,
-                ey + eh // 2,
+                ey - 3,
                 size=11,
                 color=COLOR_LIGHT_GRAY,
                 align=align,
@@ -238,8 +241,8 @@ def draw_exploration(
     for ins in exploration.current_inscriptions:
         ix, iy = int(ins.x), int(ins.y)
         glow_r = 14 + int(math.sin(elapsed * 3.5) * 2)
-        pygame.draw.circle(surface, (95, 145, 220), (ix, iy), glow_r, 1)
-        ins_sprite = media.get_or_create_map_sprite("inscription", size=(22, 22))
+        gfx.circle(surface, (95, 145, 220), (ix, iy), glow_r, 1)
+        ins_sprite = media.get_or_create_map_sprite("inscription", size=(22, 22), target=surface)
         surface.blit(ins_sprite, ins_sprite.get_rect(center=(ix, iy)))
         TextRenderer.draw_text(
             surface,
@@ -259,7 +262,7 @@ def draw_exploration(
         item = catalog.items.get(pickup.item_id)
         cat_key = f"pickup_{item.category}" if item is not None else "pickup_heal"
         bob = int(math.sin(elapsed * 4.5 + px) * 2)
-        sprite = media.get_or_create_map_sprite(cat_key, size=(20, 20))
+        sprite = media.get_or_create_map_sprite(cat_key, size=(20, 20), target=surface)
         surface.blit(sprite, sprite.get_rect(center=(px, py + bob)))
         if item is not None:
             TextRenderer.draw_text(
@@ -279,8 +282,8 @@ def draw_exploration(
         locked = exploration.is_boss_alive_in_current_room()
         glow_r = 20 + int(math.sin(elapsed * 3.5) * 3)
         ring_col = COLOR_MID_GRAY if locked else COLOR_GOLD
-        pygame.draw.circle(surface, ring_col, (ax, ay), glow_r, 2)
-        altar_sprite = media.get_or_create_map_sprite("seal_altar", size=(28, 28))
+        gfx.circle(surface, ring_col, (ax, ay), glow_r, 2)
+        altar_sprite = media.get_or_create_map_sprite("seal_altar", size=(28, 28), target=surface)
         surface.blit(altar_sprite, altar_sprite.get_rect(center=(ax, ay)))
         TextRenderer.draw_text(
             surface,
@@ -302,11 +305,11 @@ def draw_exploration(
     px, py = int(exploration.player_x), int(exploration.player_y)
     if exploration.is_striking:
         _draw_player_strike_arc(surface, px, py, exploration)
-    player_sprite = media.get_or_create_map_sprite("player", size=(24, 24))
+    player_sprite = media.get_or_create_map_sprite("player", size=(24, 24), target=surface)
     surface.blit(player_sprite, player_sprite.get_rect(center=(px, py)))
     # Subtle player facing pip
     pfx, pfy = exploration.player_facing
-    pygame.draw.circle(
+    gfx.circle(
         surface,
         COLOR_GOLD,
         (int(px + pfx * 11), int(py + pfy * 11)),
@@ -316,8 +319,8 @@ def draw_exploration(
     # Visual eccentric-status border pulse when Vertigem do Vazio is active
     if has_eccentric_status(player):
         pulse_alpha = 55 + int(abs(math.sin(elapsed * 5.0)) * 45)
-        vertigo = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
-        pygame.draw.rect(
+        vertigo = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+        gfx.rect(
             vertigo,
             (185, 60, 235, pulse_alpha),
             (0, 44, INTERNAL_WIDTH, INTERNAL_HEIGHT - 88),
@@ -407,24 +410,24 @@ def draw_battle_scene(
     player_rect = layout["player_back"]
 
     # Deep atmospheric Void Cave corridor perspective (strictly inside viewport)
-    pygame.draw.rect(surface, (11, 8, 20), viewport)
+    gfx.rect(surface, (11, 8, 20), viewport)
 
     cx = viewport.centerx
     vanish_y = int(viewport.height * 0.42)
 
     # Receding cavern side walls
-    pygame.draw.polygon(
+    gfx.polygon(
         surface,
         (22, 16, 36),
         [(0, 0), (cx - 125, vanish_y - 36), (cx - 125, vanish_y + 42), (0, viewport.bottom)],
     )
-    pygame.draw.polygon(
+    gfx.polygon(
         surface,
         (22, 16, 36),
         [(w, 0), (cx + 125, vanish_y - 36), (cx + 125, vanish_y + 42), (w, viewport.bottom)],
     )
     # Stone perspective floor
-    pygame.draw.polygon(
+    gfx.polygon(
         surface,
         (28, 22, 42),
         [(0, viewport.bottom), (cx - 125, vanish_y + 42), (cx + 125, vanish_y + 42), (w, viewport.bottom)],
@@ -434,18 +437,19 @@ def draw_battle_scene(
         arch_w = int(w * frac)
         arch_h = int(viewport.height * (0.45 + 0.45 * frac))
         arch_rect = pygame.Rect(cx - arch_w // 2, viewport.bottom - arch_h, arch_w, arch_h)
-        pygame.draw.rect(surface, (46, 34, 70), arch_rect, 2)
+        gfx.rect(surface, (46, 34, 70), arch_rect, 2)
 
     # Subtle glowing void crystal veins on cavern walls (pure background art, no HUD)
     vein_col = (88, 44, 138)
-    pygame.draw.line(surface, vein_col, (34, 38), (110, 94), 2)
-    pygame.draw.line(surface, vein_col, (w - 34, 38), (w - 110, 94), 2)
+    gfx.line(surface, vein_col, (34, 38), (110, 94), 2)
+    gfx.line(surface, vein_col, (w - 34, 38), (w - 110, 94), 2)
 
     # Prominent enemy battle art centered in upper-middle viewport (with hit flash & shake)
     enemy = combat.enemy
     enemy_art = media.get_or_create_enemy_battle_art(
         enemy.battle_sprite_key or enemy.sprite_key,
         size=(enemy_rect.width, enemy_rect.height),
+        target=surface,
     )
     if combat.enemy_hit_flash > 0.0:
         flash_rgb = (180, 160, 70) if combat.last_smash else (150, 135, 135)
@@ -470,7 +474,7 @@ def draw_battle_scene(
         and enemy.prece_stages_completed < enemy.prece_stages_required
     ):
         shield_r = max(enemy_rect.width, enemy_rect.height) // 2 + int(math.sin(elapsed * 4.0) * 3)
-        pygame.draw.circle(surface, (165, 95, 240), draw_enemy_rect.center, shield_r, 2)
+        gfx.circle(surface, (165, 95, 240), draw_enemy_rect.center, shield_r, 2)
 
     surface.blit(enemy_art, draw_enemy_rect)
 
@@ -493,7 +497,7 @@ def draw_battle_scene(
 
     # Protagonist back sprite in lower-middle foreground facing the enemy (with hit flash & shake)
     player_back = media.get_or_create_protagonist_back_sprite(
-        size=(player_rect.width, player_rect.height)
+        size=(player_rect.width, player_rect.height), target=surface
     )
     if combat.player_hit_flash > 0.0:
         player_back = _apply_hit_flash(player_back, (175, 45, 45))
@@ -509,8 +513,8 @@ def draw_battle_scene(
     # Brief red impact border pulse inside viewport when protagonist takes damage
     if combat.player_hit_flash > 0.0:
         hit_alpha = int(110 * min(1.0, combat.player_hit_flash / 0.24))
-        hit_fx = pygame.Surface((viewport.width, viewport.height), pygame.SRCALPHA)
-        pygame.draw.rect(hit_fx, (220, 40, 50, hit_alpha), hit_fx.get_rect(), width=6)
+        hit_fx = gfx.layer(surface, (viewport.width, viewport.height), pygame.SRCALPHA)
+        gfx.rect(hit_fx, (220, 40, 50, hit_alpha), hit_fx.get_rect(), width=6)
         surface.blit(hit_fx, viewport.topleft)
 
     # Ephemeral floating combat feedback numbers/callouts (AC-22a)
@@ -523,7 +527,7 @@ def draw_inscription_overlay(
     line_index: int,
 ) -> None:
     """Renders an interactive cave inscription box (e.g., Sala 4 Prece clue)."""
-    dim = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    dim = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     dim.fill((6, 4, 12, 165))
     surface.blit(dim, (0, 0))
 
@@ -577,7 +581,7 @@ def draw_victory_overlay(
     auto_wins: int,
 ) -> None:
     """Draws the Stage 07 Cosmic Seal victory overlay."""
-    dim = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    dim = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     dim.fill((8, 6, 16, 210))
     surface.blit(dim, (0, 0))
 
@@ -624,7 +628,7 @@ def draw_victory_overlay(
 
 def draw_defeat_overlay(surface: pygame.Surface, reason: str) -> None:
     """Draws the Stage 07 defeat overlay when rolling HP reaches 0."""
-    dim = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    dim = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     dim.fill((16, 4, 8, 220))
     surface.blit(dim, (0, 0))
 

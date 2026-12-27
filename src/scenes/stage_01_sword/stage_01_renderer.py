@@ -19,6 +19,7 @@ from src.core.constants import (
     COLOR_GREEN,
     COLOR_BLUE,
 )
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -72,7 +73,7 @@ def draw_arena(stage, surface: pygame.Surface, off_x: int, off_y: int):
     """Draws the checkered dungeon floor and solid stone obstacles."""
     for y in range(stage.ARENA_MARGIN_Y, INTERNAL_HEIGHT - stage.ARENA_MARGIN_Y, stage.TILE_SIZE):
         for x in range(stage.ARENA_MARGIN_X, INTERNAL_WIDTH - stage.ARENA_MARGIN_X, stage.TILE_SIZE):
-            pygame.draw.rect(
+            gfx.rect(
                 surface,
                 (22, 26, 36),
                 (x + off_x, y + off_y, stage.TILE_SIZE, stage.TILE_SIZE),
@@ -81,8 +82,8 @@ def draw_arena(stage, surface: pygame.Surface, off_x: int, off_y: int):
 
     for solid in stage.solids:
         draw_s = solid.move(off_x, off_y)
-        pygame.draw.rect(surface, (45, 52, 70), draw_s)
-        pygame.draw.rect(surface, (30, 35, 48), draw_s, width=2)
+        gfx.rect(surface, (45, 52, 70), draw_s)
+        gfx.rect(surface, (30, 35, 48), draw_s, width=2)
 
 
 def draw_door(room, surface: pygame.Surface, off_x: int, off_y: int):
@@ -92,17 +93,17 @@ def draw_door(room, surface: pygame.Surface, off_x: int, off_y: int):
 
     door_rect = room.door_rect.move(off_x, off_y)
     if room.is_door_open:
-        pygame.draw.rect(surface, (10, 20, 35), door_rect)
-        pygame.draw.rect(surface, COLOR_CYAN, door_rect, width=2)
-        glow_surf = pygame.Surface((door_rect.width, door_rect.height), pygame.SRCALPHA)
+        gfx.rect(surface, (10, 20, 35), door_rect)
+        gfx.rect(surface, COLOR_CYAN, door_rect, width=2)
+        glow_surf = gfx.layer(surface, (door_rect.width, door_rect.height), pygame.SRCALPHA)
         glow_surf.fill((60, 200, 220, 70))
         surface.blit(glow_surf, door_rect.topleft)
     else:
-        pygame.draw.rect(surface, (30, 25, 30), door_rect)
-        pygame.draw.rect(surface, COLOR_RED, door_rect, width=2)
+        gfx.rect(surface, (30, 25, 30), door_rect)
+        gfx.rect(surface, COLOR_RED, door_rect, width=2)
         bar_spacing = 8
         for bx in range(door_rect.left + 4, door_rect.right - 4, bar_spacing):
-            pygame.draw.line(surface, (80, 50, 60), (bx, door_rect.top), (bx, door_rect.bottom), 2)
+            gfx.line(surface, (80, 50, 60), (bx, door_rect.top), (bx, door_rect.bottom), 2)
 
 
 def draw_altar(surface: pygame.Surface, off_x: int, off_y: int):
@@ -111,13 +112,13 @@ def draw_altar(surface: pygame.Surface, off_x: int, off_y: int):
     altar_y = 130 + off_y
     rect = pygame.Rect(altar_x, altar_y, 48, 36)
 
-    pygame.draw.rect(surface, (40, 48, 65), rect, border_radius=4)
-    pygame.draw.rect(surface, COLOR_GOLD, rect, width=2, border_radius=4)
+    gfx.rect(surface, (40, 48, 65), rect, border_radius=4)
+    gfx.rect(surface, COLOR_GOLD, rect, width=2, border_radius=4)
 
     pulse = math.sin(pygame.time.get_ticks() / 250.0) * 4
     gem_y = int(altar_y - 12 + pulse)
-    pygame.draw.circle(surface, COLOR_CYAN, (INTERNAL_WIDTH // 2 + off_x, gem_y), 10)
-    pygame.draw.circle(surface, COLOR_WHITE, (INTERNAL_WIDTH // 2 + off_x, gem_y), 5)
+    gfx.circle(surface, COLOR_CYAN, (INTERNAL_WIDTH // 2 + off_x, gem_y), 10)
+    gfx.circle(surface, COLOR_WHITE, (INTERNAL_WIDTH // 2 + off_x, gem_y), 5)
 
     TextRenderer.draw_text(
         surface,
@@ -138,18 +139,18 @@ def draw_player(stage, surface: pygame.Surface, off_x: int, off_y: int):
     if stage.invulnerable_timer > 0 and int(pygame.time.get_ticks() / 60) % 2 == 0:
         return
 
-    shadow_surf = pygame.Surface((18, 6), pygame.SRCALPHA)
-    pygame.draw.ellipse(shadow_surf, (0, 0, 0, 100), (0, 0, 18, 6))
+    shadow_surf = gfx.layer(surface, (18, 6), pygame.SRCALPHA)
+    gfx.ellipse(shadow_surf, (0, 0, 0, 100), (0, 0, 18, 6))
     surface.blit(shadow_surf, (px - 9, py + 4))
 
-    pygame.draw.rect(surface, COLOR_BLUE, (px - 7, py - 12, 14, 16), border_radius=3)
-    pygame.draw.circle(surface, (230, 185, 140), (px, py - 14), 6)
+    gfx.rect(surface, COLOR_BLUE, (px - 7, py - 12, 14, 16), border_radius=3)
+    gfx.circle(surface, (230, 185, 140), (px, py - 14), 6)
 
     fx, fy = stage.facing
     eye_x = px + fx * 3
     eye_y = py - 14 + fy * 3
-    pygame.draw.circle(surface, COLOR_WHITE, (eye_x, eye_y), 2)
-    pygame.draw.circle(surface, COLOR_BLACK, (eye_x, eye_y), 1)
+    gfx.circle(surface, COLOR_WHITE, (eye_x, eye_y), 2)
+    gfx.circle(surface, COLOR_BLACK, (eye_x, eye_y), 1)
 
 
 def draw_sword_slash(
@@ -161,22 +162,22 @@ def draw_sword_slash(
 ):
     """Draws the directional sword slash arc and blade gleam."""
     hitbox = sword_hitbox.move(off_x, off_y)
-    slash_surf = pygame.Surface((hitbox.width, hitbox.height), pygame.SRCALPHA)
+    slash_surf = gfx.layer(surface, (hitbox.width, hitbox.height), pygame.SRCALPHA)
     color_arc = (120, 230, 255, 200)
 
     fx, fy = facing
     if fx == 1:
-        pygame.draw.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), -math.pi / 2, math.pi / 2, 4)
-        pygame.draw.line(slash_surf, COLOR_WHITE, (0, hitbox.height // 2), (hitbox.width - 4, hitbox.height // 2), 2)
+        gfx.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), -math.pi / 2, math.pi / 2, 4)
+        gfx.line(slash_surf, COLOR_WHITE, (0, hitbox.height // 2), (hitbox.width - 4, hitbox.height // 2), 2)
     elif fx == -1:
-        pygame.draw.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), math.pi / 2, 3 * math.pi / 2, 4)
-        pygame.draw.line(slash_surf, COLOR_WHITE, (hitbox.width, hitbox.height // 2), (4, hitbox.height // 2), 2)
+        gfx.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), math.pi / 2, 3 * math.pi / 2, 4)
+        gfx.line(slash_surf, COLOR_WHITE, (hitbox.width, hitbox.height // 2), (4, hitbox.height // 2), 2)
     elif fy == 1:
-        pygame.draw.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), math.pi, 2 * math.pi, 4)
-        pygame.draw.line(slash_surf, COLOR_WHITE, (hitbox.width // 2, 0), (hitbox.width // 2, hitbox.height - 4), 2)
+        gfx.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), math.pi, 2 * math.pi, 4)
+        gfx.line(slash_surf, COLOR_WHITE, (hitbox.width // 2, 0), (hitbox.width // 2, hitbox.height - 4), 2)
     elif fy == -1:
-        pygame.draw.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), 0, math.pi, 4)
-        pygame.draw.line(slash_surf, COLOR_WHITE, (hitbox.width // 2, hitbox.height), (hitbox.width // 2, 4), 2)
+        gfx.arc(slash_surf, color_arc, (0, 0, hitbox.width, hitbox.height), 0, math.pi, 4)
+        gfx.line(slash_surf, COLOR_WHITE, (hitbox.width // 2, hitbox.height), (hitbox.width // 2, 4), 2)
 
     surface.blit(slash_surf, hitbox.topleft)
 
@@ -188,7 +189,7 @@ def draw_hud(stage, surface: pygame.Surface):
 
     TextRenderer.draw_panel(
         surface,
-        pygame.Rect(10, 8, 300, 26),
+        pygame.Rect(10, 8, 270, 26),
         bg_color=(20, 24, 34),
         border_color=COLOR_CYAN,
         border_width=1,
@@ -206,7 +207,7 @@ def draw_hud(stage, surface: pygame.Surface):
         else:
             heart_color = COLOR_MID_GRAY
 
-        pygame.draw.circle(surface, heart_color, (heart_x + i * 16, 20), 5)
+        gfx.circle(surface, heart_color, (heart_x + i * 16, 20), 5)
 
     # Status text
     alive_count = sum(1 for e in stage.enemies if not e.is_dead)
@@ -229,7 +230,7 @@ def draw_hud(stage, surface: pygame.Surface):
 
 def draw_game_over(surface: pygame.Surface):
     """Draws the defeat overlay."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((15, 10, 20, 180))
     surface.blit(overlay, (0, 0))
 
@@ -251,7 +252,7 @@ def draw_game_over(surface: pygame.Surface):
 
 def draw_stage_cleared(surface: pygame.Surface):
     """Draws the First Cosmic Seal victory celebration overlay."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((15, 25, 35, 180))
     surface.blit(overlay, (0, 0))
 

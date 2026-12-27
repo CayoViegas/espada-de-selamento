@@ -3,6 +3,7 @@ import random
 import unittest
 import pygame
 
+from src.shared.render import Canvas
 from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
 from src.entities.stage_06_tower_defense.stage_06_enemies import EnemyBolt, TowerEnemy
@@ -705,6 +706,29 @@ class TestStage06ModularUnits(unittest.TestCase):
         draw_wave_banner(surface, stage)
         draw_victory_banner(surface, stage)
         draw_game_over(surface, stage)
+
+
+class TestStage06CanvasRendering(unittest.TestCase):
+    def test_draw_all_states_on_scale_2_canvas(self):
+        random.seed(606)
+        stage, _, _, _ = _make_stage()
+        canvas = Canvas((640, 360), 2)
+        step_stage(stage, dt=1.0 / 60.0, ticks=15)
+        stage.player_x = stage.slots[0].x
+        stage.is_attacking = True
+        stage.attack_timer = 0.1
+        stage.update(1.0 / 60.0)
+        stage.draw(canvas)
+        stage.wave_director.all_waves_cleared = True
+        stage.seal_spawned = True
+        stage.draw(canvas)
+        stage.seal_collected = True
+        stage.doors_open = True
+        stage.door_open_progress = 1.0
+        stage.player_x = stage.TOWER_X
+        stage.draw(canvas)
+        stage.is_tower_destroyed = True
+        stage.draw(canvas)
 
 
 if __name__ == "__main__":

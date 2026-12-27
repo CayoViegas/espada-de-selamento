@@ -1,4 +1,5 @@
 """Headless characterization, regression, and unit tests for Secret Stage 2 (Level Shifter)."""
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 import pygame
@@ -8,6 +9,8 @@ from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
 from src.scenes.secret_02_shifter.secret_02_scene import Secret02Shifter
 from src.shared.ui.text_renderer import TextRenderer
+from src.scenes.secret_02_shifter.secret_02_renderer import draw_hud
+from src.shared.render import Canvas
 from src.states.game_state import GameState
 from tests.helpers import (
     clear_frame_keys,
@@ -538,6 +541,51 @@ class TestSecret02ModularUnits(unittest.TestCase):
 
         stage, _, _, _ = _make_stage()
         draw_secret_02_scene(surface, stage, stage._get_player_module())
+
+
+class TestSecret02ScaleLayer(unittest.TestCase):
+    """spec-007: all drawing goes through the shared scale layer."""
+
+    SCOPE = ('scenes/secret_02_shifter', 'entities/secret_02_shifter', 'systems/secret_02_shifter')
+
+    def setUp(self):
+        init_headless_pygame()
+
+    def test_scope_has_no_direct_pygame_drawing(self):
+        root = Path(__file__).resolve().parents[1] / "src"
+        files = [f for d in self.SCOPE for f in (root / d).rglob("*.py")]
+        self.assertTrue(files)
+        for file in files:
+            source = file.read_text(encoding="utf-8")
+            for forbidden in ("pygame.draw.", "pygame.Surface(", "font.render"):
+                self.assertNotIn(forbidden, source, file.name)
+
+    def test_every_state_draws_on_scaled_canvas(self):
+        stage, _, _, _ = _make_stage()
+        canvas = Canvas((640, 360), 2)
+        stage.draw(canvas)
+        stage.is_shifter_mode, stage.has_key, stage.is_level_cleared = True, True, True
+        stage.warning_text, stage.warning_timer = "Aviso", 1.0
+        stage.selected_module = stage.modules[1]
+        stage.draw(canvas)
+
+    def test_key_and_warning_texts_fit_inside_their_boxes_with_margin(self):
+        for surface in (make_surface(), Canvas((640, 360), 2)):
+            for has_key in (False, True):
+                panels, texts = [], {}
+                draw_text = TextRenderer.draw_text
+
+                def record_text(target, text, *args, **kwargs):
+                    texts[text] = draw_text(target, text, *args, **kwargs)
+                    return texts[text]
+
+                with patch.object(TextRenderer, "draw_panel", side_effect=lambda s, r, **k: panels.append(r)), \
+                        patch.object(TextRenderer, "draw_text", side_effect=record_text):
+                    draw_hud(surface, False, has_key, "Aviso", 1.0, False, 45, 270)
+                label = "[CHAVE: OBTIDA]" if has_key else "[CHAVE: NÃO ENCONTRADA]"
+                for panel, text in ((panels[1], texts[label]), (panels[2], texts["Aviso"])):
+                    self.assertTrue(panel.inflate(-8, -8).contains(text), (panel, text))
+                    self.assertLessEqual(abs(panel.centery - text.centery), 1)
 
 
 if __name__ == "__main__":

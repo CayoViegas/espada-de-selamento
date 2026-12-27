@@ -11,6 +11,7 @@ from src.core.constants import (
     INTERNAL_WIDTH,
 )
 from src.entities.stage_05_pong.stage_05_boss import ShadowDragon
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 # Shadow Dragon Visual Palette & Animation Frequency
@@ -54,7 +55,7 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
         aura_w = 24 if dragon.phase == 2 else 36
         aura_col = COLOR_ORANGE if dragon.phase == 2 else COLOR_RED
         pulse = int(42 + math.sin(dragon.anim_time * 9.0) * 20)
-        aura_surf = pygame.Surface((aura_w, bot_y - top_y), pygame.SRCALPHA)
+        aura_surf = gfx.layer(surface, (aura_w, bot_y - top_y), pygame.SRCALPHA)
         aura_surf.fill((*aura_col, max(20, pulse)))
         surface.blit(aura_surf, (body_x - aura_w, top_y))
 
@@ -71,16 +72,16 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
         (INTERNAL_WIDTH, bot_y - 4),
         (INTERNAL_WIDTH, center_y),
     ]
-    pygame.draw.polygon(surface, wing_col, upper_wing)
-    pygame.draw.polygon(surface, wing_col, lower_wing)
-    pygame.draw.polygon(surface, COLOR_SCALE_HIGHLIGHT, upper_wing, width=1)
-    pygame.draw.polygon(surface, COLOR_SCALE_HIGHLIGHT, lower_wing, width=1)
+    gfx.polygon(surface, wing_col, upper_wing)
+    gfx.polygon(surface, wing_col, lower_wing)
+    gfx.polygon(surface, COLOR_SCALE_HIGHLIGHT, upper_wing, width=1)
+    gfx.polygon(surface, COLOR_SCALE_HIGHLIGHT, lower_wing, width=1)
 
     # Massive Shadow Dragon Torso Wall (Body Goal Zone!)
     body_rect = pygame.Rect(body_x, top_y + 2, INTERNAL_WIDTH - body_x, bot_y - top_y - 4)
-    pygame.draw.rect(surface, body_col, body_rect)
+    gfx.rect(surface, body_col, body_rect)
     border_col = COLOR_WHITE if dragon.body_flash_timer > 0 else (COLOR_RED if dragon.phase == 3 else COLOR_PURPLE)
-    pygame.draw.line(surface, border_col, (body_x, top_y + 2), (body_x, bot_y - 2), 3)
+    gfx.line(surface, border_col, (body_x, top_y + 2), (body_x, bot_y - 2), 3)
 
     # Glowing ribbed chest scales along the Body Goal line
     node_col = (
@@ -89,8 +90,8 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
         else (COLOR_RED if dragon.phase == 3 else (COLOR_ORANGE if dragon.phase == 2 else (110, 42, 130)))
     )
     for sy in range(top_y + 18, bot_y - 14, 24):
-        pygame.draw.arc(surface, scale_col, (body_x + 4, sy - 8, 34, 18), math.pi * 0.6, math.pi * 1.4, 3)
-        pygame.draw.circle(surface, node_col, (body_x + 22, sy), 3)
+        gfx.arc(surface, scale_col, (body_x + 4, sy - 8, 34, 18), math.pi * 0.6, math.pi * 1.4, 3)
+        gfx.circle(surface, node_col, (body_x + 22, sy), 3)
 
     # 2. Sinuous Segmented Dragon Neck connecting Torso -> Moving Head Paddle
     hx = int(dragon.HEAD_X + off_x)
@@ -101,8 +102,8 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
         nx = int(neck_start[0] + (hx + 10 - neck_start[0]) * t)
         ny = int(neck_start[1] + (hy - neck_start[1]) * t + math.sin(dragon.anim_time * 5.0 + i) * 4.0)
         seg_r = int(14 - i * 1.2)
-        pygame.draw.circle(surface, COLOR_SCALE_MID, (nx, ny), seg_r)
-        pygame.draw.circle(surface, COLOR_SCALE_HIGHLIGHT, (nx, ny), seg_r, width=1)
+        gfx.circle(surface, COLOR_SCALE_MID, (nx, ny), seg_r)
+        gfx.circle(surface, COLOR_SCALE_HIGHLIGHT, (nx, ny), seg_r, width=1)
 
     # 3. Horned Shadow Dragon HEAD (The Opposing Pong Paddle!)
     head_rect = dragon.get_head_rect().move(off_x, off_y)
@@ -110,7 +111,7 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
     jaw_open = 8 if dragon.phase_roar_timer > 0 else (6 if dragon.charge_type != dragon.CHARGE_NONE else 2)
 
     # Subtle paddle boundary glow so player clearly sees the Head's Pong paddle reach
-    paddle_glow = pygame.Surface((head_rect.width + 8, head_rect.height + 8), pygame.SRCALPHA)
+    paddle_glow = gfx.layer(surface, (head_rect.width + 8, head_rect.height + 8), pygame.SRCALPHA)
     if dragon.head_flash_timer > 0:
         glow_col = COLOR_GOLD
     elif dragon.phase == 3:
@@ -119,15 +120,15 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
         glow_col = COLOR_ORANGE
     else:
         glow_col = COLOR_PURPLE
-    pygame.draw.rect(paddle_glow, (*glow_col, 72), (0, 0, head_rect.width + 8, head_rect.height + 8), border_radius=8)
+    gfx.rect(paddle_glow, (*glow_col, 72), (0, 0, head_rect.width + 8, head_rect.height + 8), border_radius=8)
     surface.blit(paddle_glow, (head_rect.left - 4, head_rect.top - 4))
 
     # Swept Back Horns (top & bottom of head paddle!)
     horn_col = COLOR_GOLD if dragon.phase == 3 else COLOR_HORN
     top_horn = [(hx + 2, head_rect.top + 8), (hx + 24, head_rect.top - 10), (hx + 12, head_rect.top + 18)]
     bot_horn = [(hx + 2, head_rect.bottom - 8), (hx + 24, head_rect.bottom + 10), (hx + 12, head_rect.bottom - 18)]
-    pygame.draw.polygon(surface, horn_col, top_horn)
-    pygame.draw.polygon(surface, horn_col, bot_horn)
+    gfx.polygon(surface, horn_col, top_horn)
+    gfx.polygon(surface, horn_col, bot_horn)
 
     # Upper Cranium & Snout
     upper_snout = [
@@ -136,9 +137,9 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
         (head_rect.right, head_rect.top + 6),
         (head_rect.right, hy - 1),
     ]
-    pygame.draw.polygon(surface, head_col, upper_snout)
+    gfx.polygon(surface, head_col, upper_snout)
     outline_col = COLOR_GOLD if dragon.head_flash_timer > 0 else (COLOR_RED if dragon.phase == 3 else COLOR_SCALE_HIGHLIGHT)
-    pygame.draw.polygon(surface, outline_col, upper_snout, width=2)
+    gfx.polygon(surface, outline_col, upper_snout, width=2)
 
     # Lower Jaw
     lower_jaw = [
@@ -147,29 +148,29 @@ def draw_shadow_dragon(surface: pygame.Surface, dragon: ShadowDragon, off_x: int
         (head_rect.right, head_rect.bottom - 6),
         (head_rect.left + 10, head_rect.bottom - 4),
     ]
-    pygame.draw.polygon(surface, COLOR_SCALE_DARK if dragon.head_flash_timer <= 0 else COLOR_PINK, lower_jaw)
-    pygame.draw.polygon(surface, outline_col, lower_jaw, width=2)
+    gfx.polygon(surface, COLOR_SCALE_DARK if dragon.head_flash_timer <= 0 else COLOR_PINK, lower_jaw)
+    gfx.polygon(surface, outline_col, lower_jaw, width=2)
 
     # Fierce Glowing Dragon Eye
     eye_col = COLOR_GOLD if (dragon.head_stun_timer > 0 or dragon.phase >= 2) else COLOR_RED
-    pygame.draw.polygon(surface, eye_col, [(hx - 6, hy - 12), (hx + 4, hy - 16), (hx + 2, hy - 9)])
-    pygame.draw.circle(surface, COLOR_WHITE, (hx - 2, hy - 12), 1)
+    gfx.polygon(surface, eye_col, [(hx - 6, hy - 12), (hx + 4, hy - 16), (hx + 2, hy - 9)])
+    gfx.circle(surface, COLOR_WHITE, (hx - 2, hy - 12), 1)
 
     # Telegraphed Mouth Charge Orb / Combined Volley Dual-Ring!
     if dragon.charge_type != dragon.CHARGE_NONE:
         mx, my = head_rect.left - 2, hy + 2
         charge_r = 5 + int(math.sin(dragon.anim_time * 32.0) * 2)
         if dragon.charge_type == dragon.CHARGE_ORB:
-            pygame.draw.circle(surface, COLOR_ORANGE, (mx, my), charge_r + 2)
-            pygame.draw.circle(surface, COLOR_GOLD, (mx, my), charge_r)
+            gfx.circle(surface, COLOR_ORANGE, (mx, my), charge_r + 2)
+            gfx.circle(surface, COLOR_GOLD, (mx, my), charge_r)
         elif dragon.charge_type == dragon.CHARGE_BOLT:
-            pygame.draw.circle(surface, COLOR_PURPLE, (mx, my), charge_r + 2)
-            pygame.draw.circle(surface, COLOR_RED, (mx, my), charge_r)
+            gfx.circle(surface, COLOR_PURPLE, (mx, my), charge_r + 2)
+            gfx.circle(surface, COLOR_RED, (mx, my), charge_r)
         else:
             # Combined Volley: Pulsing Purple outer ring + blazing Orange/Gold core!
-            pygame.draw.circle(surface, COLOR_PURPLE, (mx, my), charge_r + 5, width=2)
-            pygame.draw.circle(surface, COLOR_ORANGE, (mx, my), charge_r + 2)
-            pygame.draw.circle(surface, COLOR_GOLD, (mx, my), max(2, charge_r - 1))
+            gfx.circle(surface, COLOR_PURPLE, (mx, my), charge_r + 5, width=2)
+            gfx.circle(surface, COLOR_ORANGE, (mx, my), charge_r + 2)
+            gfx.circle(surface, COLOR_GOLD, (mx, my), max(2, charge_r - 1))
 
 
 def draw_boss_hud(surface: pygame.Surface, dragon: ShadowDragon) -> None:
@@ -193,22 +194,22 @@ def draw_boss_hud(surface: pygame.Surface, dragon: ShadowDragon) -> None:
         surface,
         f"DRAGÃO FASE {phase_tag} ({dragon.hp}/{dragon.MAX_HP} HP)",
         bar_x + bar_w // 2,
-        10,
+        16,
         size=11,
         color=title_col,
         align="center",
     )
-    pygame.draw.rect(surface, (30, 18, 36), (bar_x, bar_y, bar_w, bar_h))
+    gfx.rect(surface, (30, 18, 36), (bar_x, bar_y, bar_w, bar_h))
     fill_w = max(0, int(bar_w * (dragon.hp / dragon.MAX_HP)))
     if fill_w > 0:
         fill_col = COLOR_RED if dragon.phase == 3 else ((185, 58, 128) if dragon.phase == 2 else COLOR_PURPLE)
-        pygame.draw.rect(surface, fill_col, (bar_x, bar_y, fill_w, bar_h))
-        pygame.draw.line(surface, COLOR_PINK, (bar_x, bar_y + 1), (bar_x + fill_w, bar_y + 1), 1)
+        gfx.rect(surface, fill_col, (bar_x, bar_y, fill_w, bar_h))
+        gfx.line(surface, COLOR_PINK, (bar_x, bar_y + 1), (bar_x + fill_w, bar_y + 1), 1)
 
     # Phase threshold divider ticks
     tick_1 = bar_x + int(bar_w * (dragon.PHASE_3_HP_THRESHOLD / dragon.MAX_HP))
     tick_2 = bar_x + int(bar_w * (dragon.PHASE_2_HP_THRESHOLD / dragon.MAX_HP))
-    pygame.draw.line(surface, COLOR_GOLD, (tick_1, bar_y), (tick_1, bar_y + bar_h), 1)
-    pygame.draw.line(surface, COLOR_GOLD, (tick_2, bar_y), (tick_2, bar_y + bar_h), 1)
+    gfx.line(surface, COLOR_GOLD, (tick_1, bar_y), (tick_1, bar_y + bar_h), 1)
+    gfx.line(surface, COLOR_GOLD, (tick_2, bar_y), (tick_2, bar_y + bar_h), 1)
 
-    pygame.draw.rect(surface, COLOR_GOLD, (bar_x, bar_y, bar_w, bar_h), width=1)
+    gfx.rect(surface, COLOR_GOLD, (bar_x, bar_y, bar_w, bar_h), width=1)

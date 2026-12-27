@@ -4,9 +4,12 @@ import importlib
 from pathlib import Path
 import random
 import unittest
+from unittest import mock
 import pygame
 
 from src.core.input_manager import InputManager
+from src.shared.render import Canvas
+from src.shared.ui.text_renderer import TextRenderer
 from src.core.scene_manager import SceneManager
 from src.scenes.stage_03_bomber.stage_03_scene import Stage03Bomber
 from src.states.game_state import GameState
@@ -644,6 +647,64 @@ class TestStage03ModularArchitectureAndUnits(unittest.TestCase):
                 self.assertIn("src.systems.stage_03_bomber.stage_03_bomb_system", top_imports)
                 self.assertIn("src.scenes.stage_03_bomber.stage_03_renderer", top_imports)
                 self.assertIn("src.scenes.stage_03_bomber.stage_03_hud", top_imports)
+
+
+class TestStage03HdRendering(unittest.TestCase):
+    def setUp(self):
+        init_headless_pygame()
+
+    def test_scope_files_draw_only_through_shared_render_layer(self):
+        for folder in ("entities", "scenes"):
+            for path in (REPO_ROOT / "src" / folder / "stage_03_bomber").glob("*.py"):
+                source = path.read_text(encoding="utf-8")
+                for banned in ("pygame.draw.", "pygame.Surface(", ".render(", "scale_of(surface) *"):
+                    self.assertNotIn(banned, source, f"{banned} in {path.name}")
+
+    def test_draws_every_screen_on_scaled_canvas_and_back(self):
+        stage, _, _, _ = _make_stage()
+        stage.enter("lobby")
+        canvas = Canvas((640, 360), 2)
+        for glade_id in ("entrance", "easy_1", "hard_1", "altar"):
+            stage._load_glade(glade_id)
+            stage.particles.burst(200, 100, count=3)
+            stage.draw(canvas)
+            self.assertEqual(stage.canopy_surface.scale, 2)
+        stage.seal_collected = True
+        stage.draw(canvas)
+        stage.seal_collected, stage.is_dead, stage.transition_phase = False, True, 1
+        stage.draw(canvas)
+        stage.draw(make_surface())
+        self.assertIsInstance(stage.canopy_surface, pygame.Surface)
+
+    def test_feedback_banner_is_whole_and_clear_of_other_panels(self):
+        stage, _, _, _ = _make_stage()
+        stage.enter("lobby")
+        surface = make_surface()
+        messages = (
+            "ESCOLHA SUA ROTA: FÁCIL (◄) OU DIFÍCIL (►)",
+            "★ CLAREIRA LIMPA! TRILHA DESBLOQUEADA! ★",
+        )
+        for message in messages:
+            stage.trigger_feedback(message)
+            panels, texts = [], {}
+            real_panel, real_text = TextRenderer.draw_panel, TextRenderer.draw_text
+
+            def panel(target, rect, *args, **kwargs):
+                panels.append(pygame.Rect(rect))
+                real_panel(target, rect, *args, **kwargs)
+
+            def text(target, value, *args, **kwargs):
+                texts[value] = real_text(target, value, *args, **kwargs)
+                return texts[value]
+
+            with mock.patch.object(TextRenderer, "draw_panel", panel), mock.patch.object(TextRenderer, "draw_text", text):
+                stage.draw(surface)
+
+            drawn = texts[message]
+            banner = next(p for p in panels if p.collidepoint(drawn.center))
+            self.assertTrue(banner.inflate(-2, -2).contains(drawn), f"{drawn} outside {banner}")
+            others = [p for p in panels if p != banner]
+            self.assertEqual(banner.collidelist(others), -1)
 
 
 if __name__ == "__main__":

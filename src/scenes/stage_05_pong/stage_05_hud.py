@@ -14,6 +14,7 @@ from src.core.constants import (
     INTERNAL_WIDTH,
 )
 from src.scenes.stage_05_pong.stage_05_boss_renderer import draw_boss_hud
+from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
 
 
@@ -32,16 +33,16 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
         sx = 72 + i * 18
         filled = i < stage.hero_hp
         col = COLOR_RED if filled else (42, 28, 38)
-        pygame.draw.rect(surface, col, (sx, 10, 14, 10), border_radius=2)
-        pygame.draw.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (sx, 10, 14, 10), width=1, border_radius=2)
+        gfx.rect(surface, col, (sx, 10, 14, 10), border_radius=2)
+        gfx.rect(surface, COLOR_PINK if filled else COLOR_DARK_GRAY, (sx, 10, 14, 10), width=1, border_radius=2)
 
     TextRenderer.draw_text(surface, "CIDADE", 18, 26, size=11, color=COLOR_CYAN)
     for i in range(stage.CITY_MAX_HP):
         sx = 72 + i * 18
         filled = i < stage.city_hp
         col = COLOR_CYAN if filled else (26, 38, 46)
-        pygame.draw.rect(surface, col, (sx, 26, 14, 10), border_radius=2)
-        pygame.draw.rect(surface, COLOR_WHITE if filled else COLOR_DARK_GRAY, (sx, 26, 14, 10), width=1, border_radius=2)
+        gfx.rect(surface, col, (sx, 26, 14, 10), border_radius=2)
+        gfx.rect(surface, COLOR_WHITE if filled else COLOR_DARK_GRAY, (sx, 26, 14, 10), width=1, border_radius=2)
 
     # Top-Center Compact Legend (Orange = Rebater | Purple = Desviar ou Smash!)
     TextRenderer.draw_panel(
@@ -51,9 +52,9 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
         border_color=(52, 68, 86),
         border_width=1,
     )
-    pygame.draw.circle(surface, COLOR_ORANGE, (240, 16), 4)
+    gfx.circle(surface, COLOR_ORANGE, (240, 16), 4)
     TextRenderer.draw_text(surface, "Orbe: REBATER", 249, 11, size=10, color=COLOR_GOLD)
-    pygame.draw.circle(surface, COLOR_PURPLE, (240, 32), 4)
+    gfx.circle(surface, COLOR_PURPLE, (240, 32), 4)
     TextRenderer.draw_text(surface, "Lança: DESVIAR/SMASH", 249, 27, size=10, color=COLOR_PINK)
 
     # Top-Right: Shadow Dragon Boss HP Bar
@@ -68,7 +69,7 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
         border_width=1,
     )
     hint = "[▲/▼] Mover  [X/ESPAÇO] Super Smash (Crítico na Cabeça!)  [Z/SHIFT] Dash  [R] Reset  [ESC] Menu"
-    TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 17, size=11, color=COLOR_LIGHT_GRAY, align="center")
+    TextRenderer.draw_text(surface, hint, INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - 12, size=11, color=COLOR_LIGHT_GRAY, align="center")
 
 
 def draw_phase_banner(surface: pygame.Surface, stage) -> None:
@@ -88,7 +89,7 @@ def draw_phase_banner(surface: pygame.Surface, stage) -> None:
         surface,
         f"★ {stage.phase_banner_title} ★",
         INTERNAL_WIDTH // 2,
-        box_y + 8,
+        box_y + 14,
         size=14,
         color=stage.phase_banner_color,
         align="center",
@@ -98,7 +99,7 @@ def draw_phase_banner(surface: pygame.Surface, stage) -> None:
             surface,
             stage.phase_banner_sub,
             INTERNAL_WIDTH // 2,
-            box_y + 27,
+            box_y + 33,
             size=11,
             color=COLOR_GOLD,
             align="center",
@@ -107,7 +108,7 @@ def draw_phase_banner(surface: pygame.Surface, stage) -> None:
 
 def draw_victory_screen(surface: pygame.Surface, stage) -> None:
     """Renders celebratory Victory Screen upon catching the Fifth Cosmic Seal."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((10, 16, 26, 185))
     surface.blit(overlay, (0, 0))
 
@@ -158,7 +159,7 @@ def draw_victory_screen(surface: pygame.Surface, stage) -> None:
 
 def draw_game_over(surface: pygame.Surface, stage) -> None:
     """Renders Game Over overlay if the City falls or Hero is defeated."""
-    overlay = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
+    overlay = gfx.layer(surface, (INTERNAL_WIDTH, INTERNAL_HEIGHT), pygame.SRCALPHA)
     overlay.fill((14, 12, 22, 185))
     surface.blit(overlay, (0, 0))
 
