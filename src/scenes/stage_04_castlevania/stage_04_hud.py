@@ -93,10 +93,11 @@ def draw_minimap(surface: pygame.Surface, stage) -> None:
 
 def draw_hud(surface: pygame.Surface, stage) -> None:
     """Draws Vitality gauge, current Zone, Combo Gauge, Mini-Map, and controls bar."""
-    # 1. Top-Left Vitality & Zone Panel
+    # 1. Top-Left Vitality & Zone Panel (widens with the extra life segments)
+    extra_w = (stage.player_max_hp - stage.PLAYER_MAX_HP) * 16
     TextRenderer.draw_panel(
         surface,
-        pygame.Rect(12, 10, 214, 46),
+        pygame.Rect(12, 10, 214 + extra_w, 46),
         bg_color=(18, 14, 28),
         border_color=COLOR_PURPLE,
         border_width=1,
@@ -104,9 +105,9 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
     zone_title = stage.current_zone_name if stage.current_zone_name else "CIDADELA DOS ESQUECIDOS"
     TextRenderer.draw_text(surface, zone_title, 20, 15, size=12, color=COLOR_GOLD)
 
-    # 6-Segment Mega Man / Castlevania Vitality Bar
+    # Segmented Mega Man / Castlevania Vitality Bar
     TextRenderer.draw_text(surface, "HP", 20, 34, size=12, color=COLOR_LIGHT_GRAY)
-    for i in range(stage.PLAYER_MAX_HP):
+    for i in range(stage.player_max_hp):
         seg_x = 42 + i * 16
         seg_y = 33
         filled = i < stage.player_hp
@@ -116,16 +117,16 @@ def draw_hud(surface: pygame.Surface, stage) -> None:
 
     # State tag beside HP bar (+ Double Jump Relic badge once unlocked!)
     state_col = COLOR_CYAN if (stage.player.is_dashing or stage.player.is_dash_jumping) else COLOR_LIGHT_GRAY
-    TextRenderer.draw_text(surface, stage.player.state_label, 145, 34, size=11, color=state_col)
+    TextRenderer.draw_text(surface, stage.player.state_label, 145 + extra_w, 34, size=11, color=state_col)
     if stage.double_jump_collected:
         TextRenderer.draw_panel(
             surface,
-            pygame.Rect(232, 10, 96, 22),
+            pygame.Rect(232 + extra_w, 10, 96, 22),
             bg_color=(14, 24, 34),
             border_color=COLOR_CYAN,
             border_width=1,
         )
-        TextRenderer.draw_text(surface, "★ PULO DUPLO", 280, 21, size=11, color=COLOR_CYAN, align="center")
+        TextRenderer.draw_text(surface, "★ PULO DUPLO", 280 + extra_w, 21, size=11, color=COLOR_CYAN, align="center")
 
     # 2. Top-Right Live 3-Hit Combo Gauge
     combo_x = INTERNAL_WIDTH - 196

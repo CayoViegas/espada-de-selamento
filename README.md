@@ -60,7 +60,7 @@ python main.py
 ### Fases Jogáveis
 | Fase | Estilo | Controles Principais |
 | :--- | :--- | :--- |
-| **Stage 1: Cidade dos Murmúrios** | Top-Down (Zelda / Isaac) | `WASD / Setas`: Mover • `Espaço / J / X`: Espada |
+| **Stage 1: Cidade dos Murmúrios** | Top-Down (Zelda / Isaac) | `WASD / Setas`: Mover • `Espaço / J / X`: Espada • `E / Enter`: Entrar no poço |
 | **Stage 2: Ruínas Sagradas** | Duelo *Timing Hero* (Boss) | `▲ / ▼ / ◄`: Esquivas • `Z`: Parry • `X`: Ataque / Crítico |
 | **Stage 3: Floresta dos Ecos** | Labirinto *Bomberman* | `Setas / WASD`: Grid • `Espaço / Z / X`: Runa de Luz |
 | **Stage 4: Cidadela dos Esquecidos** | *Castlevania / Mega Man X-Zero* | `Setas`: Mover • `Z`: Pulo / Wall-Jump • `▼+Z`: Descer • `X`: Combo / Giro Aéreo • `A`: Dash |
@@ -71,12 +71,18 @@ python main.py
 | **Secret 2: O Hipercubo Fraturado** | Plataforma + *Level Shifter* 2x3 | `WASD / Setas`: Mover • `Espaço / W`: Pular • `TAB / Shift`: Modo Shifter |
 | **Secret 3: Interior da Torre** | Escalada com espada + chefe gigante | `WASD / Setas`: Mover e mirar • `Z / Espaço`: Pular • `X / J`: Espada • `▼ + pulo`: Descer • `R`: Voltar ao ponto de controle • `ESC`: Santuário |
 
+### Stage 4: Cidadela dos Esquecidos
+- **Item escondido:** a parede rachada no topo da torre do campanário guarda um item que aumenta a vida máxima de 6 para 8 (só nesta fase) e enche a vida. Depois de coletado, o bônus vale até o jogo ser fechado.
+
 ### Secret 1: Os Esgotos
-- **Acesso:** o portal começa trancado. Ele abre depois que a passagem da parede rachada da Stage 4 é usada (o progresso vale enquanto o jogo está aberto).
+- **Acesso:** o portal começa trancado. Na primeira sala da Stage 1 há um poço junto à parede sul: chegue ao lado dele e pressione `E` ou `Enter`. O progresso vale enquanto o jogo está aberto.
 - **Objetivo:** atravessar 10 telas escuras; a última é uma fuga com o esgoto subindo. Concluir rende um selo e mostra o total de mortes.
 - **Movimento:** segurar o pulo sobe mais alto; encostado numa parede dá para deslizar e pular para longe; o dash vai em 8 direções, uma vez por salto, e recarrega no chão ou em um cristal. A cor do capuz mostra se o dash está disponível.
 - **Perigos:** espinhos, água tóxica e abismos levam de volta ao início da tela; plataformas podres desmoronam.
 - **Sair:** `ESC` volta ao Santuário, e a fase recomeça da primeira tela.
+
+### Secret 2: O Hipercubo Fraturado
+- **Acesso:** o portal começa trancado. Na clareira da rota difícil da Stage 3, há árvores mais escuras que as demais a leste: exploda-as com uma Runa de Luz e siga a trilha (o progresso vale enquanto o jogo está aberto).
 
 ### Secret 3: Interior da Torre
 - **Acesso:** o portal começa trancado. Ele abre depois que as portas da torre, na Stage 6, são usadas (o progresso vale enquanto o jogo está aberto).

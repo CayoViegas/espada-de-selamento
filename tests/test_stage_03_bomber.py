@@ -510,7 +510,8 @@ class TestStage03AltarAndSecretWarp(unittest.TestCase):
         step_stage(stage, dt=0.05, ticks=6)
 
         self.assertTrue(game_state.flags.get("stage_03_secret_warp"))
-        self.assertTrue(game_state.flags.get("secret_03_discovered"))
+        self.assertTrue(game_state.flags.get("secret_02_unlocked"))
+        self.assertFalse(game_state.flags.get("secret_03_unlocked"))
         self.assertEqual(scene_manager.switch_calls, [("lobby", False)])
 
     def test_route_taken_tracks_hard_route_to_altar(self):

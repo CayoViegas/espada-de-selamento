@@ -85,7 +85,7 @@ class CitadelLevelData:
     secret_wall_rect: pygame.Rect
     secret_wall_tiles: list[tuple[int, int]]
     secret_alcove_bounds: tuple[int, int, int, int]  # (c1, r1, c2, r2) hidden on minimap until found
-    secret_portal_rect: pygame.Rect
+    life_item_rect: pygame.Rect  # Max HP item resting inside the alcove
     dummy_spawns: list[tuple[float, float]]
     knight_spawns: list[tuple[float, float]]
     wisp_spawns: list[tuple[float, float, float, float]]
@@ -314,11 +314,11 @@ def build_citadel_level() -> CitadelLevelData:
     boss_camera_origin = (float(85 * TILE_SIZE), float(18 * TILE_SIZE))
     fourth_seal_pos = (float(98 * TILE_SIZE + TILE_SIZE // 2), float(32 * TILE_SIZE - 46))
 
-    # Breakable Castlevania Secret Wall & Secret Rift Portal (Bell Tower top left wall)
+    # Breakable Castlevania Secret Wall & Max HP item (Bell Tower top left wall)
     secret_wall_rect = pygame.Rect(25 * TILE_SIZE, 8 * TILE_SIZE, TILE_SIZE, 4 * TILE_SIZE)
     secret_wall_tiles = [(25, r) for r in range(8, 12)]
     secret_alcove_bounds = (16, 7, 25, 11)
-    secret_portal_rect = pygame.Rect(18 * TILE_SIZE - 6, 9 * TILE_SIZE + 8, 36, 64)
+    life_item_rect = pygame.Rect(18 * TILE_SIZE, 12 * TILE_SIZE - 28, 24, 28)
 
     # Boss Chamber now hosts CitadelWarden directly (no training dummy needed)
     dummy_spawns: list[tuple[float, float]] = []
@@ -381,7 +381,7 @@ def build_citadel_level() -> CitadelLevelData:
         secret_wall_rect=secret_wall_rect,
         secret_wall_tiles=secret_wall_tiles,
         secret_alcove_bounds=secret_alcove_bounds,
-        secret_portal_rect=secret_portal_rect,
+        life_item_rect=life_item_rect,
         dummy_spawns=dummy_spawns,
         knight_spawns=knight_spawns,
         wisp_spawns=wisp_spawns,

@@ -30,6 +30,10 @@ def draw_stage_01(stage, surface: pygame.Surface):
 
     draw_arena(stage, surface, off_x, off_y)
 
+    well = stage.current_room.well if stage.current_room else None
+    if well:
+        well.draw(surface, off_x, off_y)
+
     # Destructible pots
     for pot in stage.pots:
         pot.draw(surface, off_x, off_y)
@@ -56,6 +60,16 @@ def draw_stage_01(stage, surface: pygame.Surface):
         draw_player(stage, surface, off_x, off_y)
         if stage.is_attacking and stage.sword_hitbox:
             draw_sword_slash(stage.sword_hitbox, stage.facing, surface, off_x, off_y)
+        if stage.is_near_well():
+            TextRenderer.draw_text(
+                surface,
+                "[E / ENTER] Entrar no poço",
+                well.rect.centerx + off_x,
+                well.rect.top - 48 + off_y,  # above the hero's head when coming from the north
+                size=14,
+                color=COLOR_CYAN,
+                align="center",
+            )
 
     # HUD
     draw_hud(stage, surface)

@@ -146,6 +146,13 @@ class Stage01Sword(BaseStage):
             self.shake.update(dt)
             return
 
+        # Only E / Enter: INTERACT also covers Space, which swings the sword here.
+        if self.is_near_well() and {pygame.K_e, pygame.K_RETURN} & self.input_manager.just_pressed_keys:
+            self.game_state.flags["secret_01_unlocked"] = True
+            self.game_state.flags["stage_01_secret_warp"] = True
+            self.scene_manager.switch_to("lobby")
+            return
+
         if self.hitstop > 0:
             self.hitstop -= 1
             return
@@ -279,6 +286,18 @@ class Stage01Sword(BaseStage):
                     self.game_state.collect_seal("stage_01")
                     self.shake.trigger(0.35, 5.0)
                     self.particles.burst(altar_rect.centerx, altar_rect.centery, count=40, color=COLOR_GOLD, speed=160.0, size=4.0)
+
+    def is_near_well(self) -> bool:
+        well = self.current_room.well if self.current_room else None
+        if well is None:
+            return False
+        half_size = self.PLAYER_SIZE / 2
+        return well.is_near(pygame.Rect(
+            int(self.player_x - half_size),
+            int(self.player_y - half_size),
+            self.PLAYER_SIZE,
+            self.PLAYER_SIZE,
+        ))
 
     def _damage_player(self, amount: int):
         self.player_hp = max(0, self.player_hp - amount)

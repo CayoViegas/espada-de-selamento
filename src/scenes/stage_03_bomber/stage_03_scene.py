@@ -115,12 +115,12 @@ class Stage03Bomber(BaseStage):
     COLOR_CANOPY_MID = (36, 86, 44)
     COLOR_CANOPY_LIGHT = (56, 122, 60)
 
-    # Distinct Mystical Tree Palette (Secret Passage Hint)
-    COLOR_SECRET_SHADOW = (38, 18, 48)
-    COLOR_SECRET_DARK = (74, 34, 86)
-    COLOR_SECRET_MID = (122, 56, 134)
-    COLOR_SECRET_LIGHT = (195, 125, 185)
-    COLOR_SECRET_TRUNK = (78, 52, 72)
+    # Secret passage trees: clearly darker than every other tree of the forest
+    COLOR_SECRET_SHADOW = (4, 9, 7)
+    COLOR_SECRET_DARK = (8, 18, 13)
+    COLOR_SECRET_MID = (12, 27, 18)
+    COLOR_SECRET_LIGHT = (20, 40, 26)
+    COLOR_SECRET_TRUNK = (30, 21, 15)
     COLOR_SECRET_DIRT = (96, 72, 102)
     COLOR_SECRET_DIRT_EDGE = (68, 46, 76)
 
@@ -394,9 +394,9 @@ class Stage03Bomber(BaseStage):
                     ex = self.pending_exit
                     self.pending_exit = None
                     if ex.is_lobby_warp:
-                        # Warp player to the Sanctuary Lobby right next to Secret Stage 3 portal
+                        # Warp player to the Sanctuary Lobby right next to the now open Secret 2 portal
                         self.game_state.flags["stage_03_secret_warp"] = True
-                        self.game_state.flags["secret_03_discovered"] = True
+                        self.game_state.flags["secret_02_unlocked"] = True
                         self.transition_phase = 0
                         self.transition_timer = 0.0
                         if self.scene_manager is not None:

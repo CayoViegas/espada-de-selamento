@@ -96,7 +96,7 @@ class TestStage04SmokeAndLifecycle(unittest.TestCase):
         self.assertFalse(stage.player.has_double_jump)
         self.assertFalse(stage.double_jump_collected)
 
-    def test_draw_overlays_for_boss_victory_gameover_and_secret_portal(self):
+    def test_draw_overlays_for_boss_victory_gameover_and_life_item(self):
         stage, _, _, _ = _make_stage()
         surface = make_surface()
 
@@ -107,7 +107,7 @@ class TestStage04SmokeAndLifecycle(unittest.TestCase):
         stage.boss.display_hp_ratio = 1.0
         stage.draw(surface)
 
-        # Draw with secret portal and fourth seal visible
+        # Draw with life item and fourth seal visible
         stage.secret_wall_broken = True
         stage.boss_defeated = True
         stage.boss.state = stage.boss.STATE_DEFEATED
@@ -487,7 +487,7 @@ class TestStage04CombatCandlesCheckpointsBossAndSecret(unittest.TestCase):
         self.assertIn("stage_04", game_state.collected_seals)
         self.assertTrue(game_state.flags.get("stage_04_cleared"))
 
-    def test_secret_wall_breaks_after_three_damage_and_portal_sets_warp_flags(self):
+    def test_secret_wall_breaks_after_three_damage_and_does_not_unlock_secret_stage(self):
         stage, scene_mgr, game_state, inp = _make_stage()
         wall = stage.level.secret_wall_rect
 
@@ -519,17 +519,16 @@ class TestStage04CombatCandlesCheckpointsBossAndSecret(unittest.TestCase):
         for tc, tr in stage.level.secret_wall_tiles:
             self.assertEqual(stage.level.grid[tr][tc], 0)
 
-        # Enter revealed secret portal and press UP -> sets warp & unlock flags and returns to lobby
-        portal = stage.level.secret_portal_rect
+        # Interacting in the revealed alcove leads nowhere and unlocks no secret stage
+        item = stage.level.life_item_rect
         stage.hitstop = 0
-        stage.player.x = float(portal.centerx)
-        stage.player.y = float(portal.bottom)
-        press_keys(inp, pygame.K_UP)
+        stage.player.x = float(item.centerx)
+        stage.player.y = float(item.bottom)
+        press_keys(inp, pygame.K_UP, pygame.K_e, pygame.K_RETURN)
         stage.update(1.0 / 60.0)
 
-        self.assertTrue(game_state.flags.get("stage_04_secret_warp"))
-        self.assertTrue(game_state.flags.get("secret_01_unlocked"))
-        self.assertEqual(scene_mgr.switches, ["lobby"])
+        self.assertFalse(game_state.flags.get("secret_01_unlocked"))
+        self.assertEqual(scene_mgr.switches, [])
 
     def test_spike_damage_invulnerability_and_game_over(self):
         stage, _, _, _ = _make_stage()

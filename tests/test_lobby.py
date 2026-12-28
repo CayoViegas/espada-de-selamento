@@ -113,7 +113,7 @@ class TestLobbyPedestalsCatalog(unittest.TestCase):
     EXPECTED_PEDESTALS = [
         ("stage_01", 160, 160, True),
         ("stage_02", 100, 95, True),
-        ("secret_02", 480, 160, True),
+        ("secret_02", 480, 160, False),
         ("stage_03", 210, 95, True),
         ("stage_04", 320, 95, True),
         ("stage_05", 430, 95, True),
@@ -137,9 +137,9 @@ class TestLobbyPedestalsCatalog(unittest.TestCase):
         unready_ids = {p.stage_id for p in stage.pedestals if not p.is_ready}
         self.assertEqual(
             ready_ids,
-            {"stage_01", "stage_02", "stage_03", "stage_04", "stage_05", "stage_06", "stage_07", "secret_02"},
+            {"stage_01", "stage_02", "stage_03", "stage_04", "stage_05", "stage_06", "stage_07"},
         )
-        self.assertEqual(unready_ids, {"secret_01", "secret_03"})
+        self.assertEqual(unready_ids, {"secret_01", "secret_02", "secret_03"})
 
     def test_pedestal_rect_proximity_pulse_and_draw(self):
         stage, _, _, _ = _make_lobby()
@@ -282,19 +282,19 @@ class TestLobbyPedestalInteractions(unittest.TestCase):
         release_keys(inp, pygame.K_e)
 
         # ATTACK key also triggers ready pedestal transition
-        secret_02 = next(p for p in stage.pedestals if p.stage_id == "secret_02")
-        stage.player_x = float(secret_02.x)
-        stage.player_y = float(secret_02.y + 30)
+        stage_02 = next(p for p in stage.pedestals if p.stage_id == "stage_02")
+        stage.player_x = float(stage_02.x)
+        stage.player_y = float(stage_02.y + 30)
 
         press_keys(inp, pygame.K_x)
         stage.update(1.0 / 60.0)
-        self.assertEqual(scene_manager.switches[-1], ("secret_02", False))
+        self.assertEqual(scene_manager.switches[-1], ("stage_02", False))
         release_keys(inp, pygame.K_x)
 
     def test_unready_pedestals_do_not_trigger_transition(self):
         stage, scene_manager, _, inp = _make_lobby()
         unready = [p for p in stage.pedestals if not p.is_ready]
-        self.assertEqual(len(unready), 2)
+        self.assertEqual(len(unready), 3)
 
         for pedestal in unready:
             with self.subTest(stage_id=pedestal.stage_id):
@@ -349,36 +349,26 @@ class TestLobbyEntryAndSecretWarps(unittest.TestCase):
                 stage.enter(stage_id)
                 self.assertEqual(len(stage.particles.particles), 36)
 
-    def test_stage_03_secret_warp_consumes_flag_and_positions_near_secret_03(self):
+    def test_stage_03_secret_warp_consumes_flag_and_positions_near_secret_02(self):
         stage, _, game_state, _ = _make_lobby()
         game_state.flags["stage_03_secret_warp"] = True
 
         stage.enter("stage_03")
         self.assertNotIn("stage_03_secret_warp", game_state.flags)
-        self.assertEqual((stage.player_x, stage.player_y), (460.0, 222.0))
+        self.assertEqual((stage.player_x, stage.player_y), (480.0, 200.0))
         self.assertEqual(stage.facing, (0, 1))
         self.assertEqual(len(stage.particles.particles), 38)
 
-        # Verify hero is right next to secret_03 pedestal
-        secret_03 = next(p for p in stage.pedestals if p.stage_id == "secret_03")
-        self.assertTrue(secret_03.is_near(stage.player_x, stage.player_y))
+        # Verify hero is right next to secret_02 pedestal
+        secret_02 = next(p for p in stage.pedestals if p.stage_id == "secret_02")
+        self.assertTrue(secret_02.is_near(stage.player_x, stage.player_y))
 
         # Flag was consumed, so a second enter uses normal position
         stage.enter("stage_03")
         self.assertEqual((stage.player_x, stage.player_y), (210.0, 135.0))
 
-    def test_stage_04_secret_warp_consumes_flag_and_positions_near_secret_01(self):
-        stage, _, game_state, _ = _make_lobby()
-        game_state.flags["stage_04_secret_warp"] = True
-
-        stage.enter("stage_04")
-        self.assertNotIn("stage_04_secret_warp", game_state.flags)
-        self.assertEqual((stage.player_x, stage.player_y), (320.0, 230.0))
-        self.assertEqual(stage.facing, (0, 1))
-        self.assertEqual(len(stage.particles.particles), 38)
-
-        secret_01 = next(p for p in stage.pedestals if p.stage_id == "secret_01")
-        self.assertTrue(secret_01.is_near(stage.player_x, stage.player_y))
+    def test_return_from_stage_04_always_arrives_at_its_own_portal(self):
+        stage, _, _, _ = _make_lobby()
 
         stage.enter("stage_04")
         self.assertEqual((stage.player_x, stage.player_y), (320.0, 135.0))

@@ -5,7 +5,7 @@ and scaled enemy budgets across 5 progressive dungeon rooms.
 """
 import pygame
 from src.core.constants import INTERNAL_WIDTH, INTERNAL_HEIGHT
-from src.entities.stage_01_sword.stage_01_objects import BreakablePot
+from src.entities.stage_01_sword.stage_01_objects import BreakablePot, SecretWell
 from src.entities.stage_01_sword.stage_01_enemies import (
     BaseEnemy,
     ChaserEnemy,
@@ -24,6 +24,7 @@ class RoomData:
         enemies: list[BaseEnemy],
         door_rect: pygame.Rect,
         is_final_room: bool = False,
+        well: SecretWell | None = None,
     ):
         self.room_index = room_index
         self.solids = solids
@@ -31,6 +32,7 @@ class RoomData:
         self.enemies = enemies
         self.door_rect = door_rect
         self.is_final_room = is_final_room
+        self.well = well
         self.is_door_open = is_final_room  # Final room door/altar is open immediately
 
 
@@ -88,7 +90,9 @@ class RoomGenerator:
                 ChaserEnemy(320, 130),
                 ChaserEnemy(450, 200),
             ]
-            return RoomData(index, perimeter + pillars, pots, enemies, door_rect, is_final_room=False)
+            # Southernmost spot of the room, against the wall.
+            well = SecretWell(INTERNAL_WIDTH // 2, INTERNAL_HEIGHT - cls.ARENA_MARGIN_Y)
+            return RoomData(index, perimeter + pillars, pots, enemies, door_rect, is_final_room=False, well=well)
 
         elif index == 1:
             # Room 2: Four-Pillar Tactical Arena
