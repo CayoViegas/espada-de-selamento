@@ -105,5 +105,5 @@ def create_default_pedestals() -> list[Pedestal]:
         Pedestal("stage_06", "Stage 6: Pináculo da Torre", "Tower Defense (Old One's Army)", 540, 95, COLOR_GOLD, True),
         Pedestal("stage_07", "Stage 7: Caverna do Vazio", "EarthBound Solo RPG", 180, 260, COLOR_RED, True),
         Pedestal("secret_01", "Secret 1: Os Esgotos", "Celeste Precision Platformer", 320, 268, COLOR_GREEN, False, "[Trancado]"),
-        Pedestal("secret_03", "Secret 3: Interior da Torre", "Contra Boss Battle", 460, 260, COLOR_ORANGE, False),
+        Pedestal("secret_03", "Secret 3: Interior da Torre", "Contra Boss Battle", 460, 260, COLOR_ORANGE, False, "[Trancado]"),
     ]

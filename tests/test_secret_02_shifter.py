@@ -382,7 +382,7 @@ class TestSecret02KeyAndPortalProgression(unittest.TestCase):
         self.assertTrue(game_state.flags["secret_02_cleared"])
         self.assertIn("secret_02", game_state.collected_seals)
         self.assertEqual(game_state.seals_collected, 1)
-        self.assertEqual(GameState.TOTAL_SEALS, 9)
+        self.assertEqual(GameState.TOTAL_SEALS, 10)
 
         # Further platforming ticks do not move player after clear
         cleared_x, cleared_y = stage.player_x, stage.player_y
@@ -411,7 +411,7 @@ class TestSecret02KeyAndPortalProgression(unittest.TestCase):
             self.assertTrue(stage.is_level_cleared)
             self.assertEqual(game_state.seals_collected, 1)
             self.assertEqual(game_state.collected_seals, {"secret_02"})
-            self.assertEqual(GameState.TOTAL_SEALS, 9)
+            self.assertEqual(GameState.TOTAL_SEALS, 10)
 
             # Reset stage via R and replay
             press_keys(inp, pygame.K_r)

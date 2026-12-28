@@ -144,9 +144,9 @@ class TestFlow(unittest.TestCase):
         session = stage.session
         self.assertEqual((session.room_index, session.deaths, session.player.x), (2, 0, start))
 
-    def test_ac03_completion_grants_the_ninth_seal_once(self):
+    def test_ac03_completion_grants_its_seal_once(self):
         state = GameState()
-        self.assertEqual(state.TOTAL_SEALS, 9)
+        self.assertEqual(state.TOTAL_SEALS, 10)
         for _ in range(2):
             stage, _, _, inp = make_stage(game_state=state)
             finish(stage, inp)
@@ -159,7 +159,7 @@ class TestFlow(unittest.TestCase):
         lobby.player_x, lobby.player_y = 320.0, 235.0
         lobby.update(FRAME)
         drawn = texts(lobby)
-        self.assertIn("SELOS: 1/9", drawn)
+        self.assertIn("SELOS: 1/10", drawn)
         self.assertIn("CONCLUÍDO", drawn)
 
     def test_ac18_final_screen_waits_for_confirmation(self):

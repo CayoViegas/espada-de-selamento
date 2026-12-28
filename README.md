@@ -69,6 +69,7 @@ python main.py
 | **Stage 7: Caverna do Vazio** | RPG solo por turnos (*EarthBound*) | `WASD / Setas`: Mover / Menu • `Espaço / J / X / Z`: Golpe no mapa • `E / Enter`: Interagir • `E / Enter / Espaço`: Confirmar • `◄ / ►` ou `A / D`: Paginar itens no combate • `Z / Backspace`: Voltar • `I / TAB`: Mochila (`X / Delete`: Descartar) |
 | **Secret 1: Os Esgotos** | Plataforma de precisão (10 telas) | `WASD / Setas`: Mover e mirar • `Z / Espaço`: Pular • `X / Shift`: Dash • `R`: Reiniciar a tela • `ESC`: Santuário |
 | **Secret 2: O Hipercubo Fraturado** | Plataforma + *Level Shifter* 2x3 | `WASD / Setas`: Mover • `Espaço / W`: Pular • `TAB / Shift`: Modo Shifter |
+| **Secret 3: Interior da Torre** | Escalada com espada + chefe gigante | `WASD / Setas`: Mover e mirar • `Z / Espaço`: Pular • `X / J`: Espada • `▼ + pulo`: Descer • `R`: Voltar ao ponto de controle • `ESC`: Santuário |
 
 ### Secret 1: Os Esgotos
 - **Acesso:** o portal começa trancado. Ele abre depois que a passagem da parede rachada da Stage 4 é usada (o progresso vale enquanto o jogo está aberto).
@@ -76,3 +77,11 @@ python main.py
 - **Movimento:** segurar o pulo sobe mais alto; encostado numa parede dá para deslizar e pular para longe; o dash vai em 8 direções, uma vez por salto, e recarrega no chão ou em um cristal. A cor do capuz mostra se o dash está disponível.
 - **Perigos:** espinhos, água tóxica e abismos levam de volta ao início da tela; plataformas podres desmoronam.
 - **Sair:** `ESC` volta ao Santuário, e a fase recomeça da primeira tela.
+
+### Secret 3: Interior da Torre
+- **Acesso:** o portal começa trancado. Ele abre depois que as portas da torre, na Stage 6, são usadas (o progresso vale enquanto o jogo está aberto).
+- **Objetivo:** subir a torre e derrotar o Colosso no topo. Vencer rende um selo.
+- **Combate:** só a espada. Ela golpeia para os lados, para cima (`W`/`▲` + golpe) e, no ar, para baixo (`S`/`▼` + golpe).
+- **Vida:** 6 pontos, com um instante de invulnerabilidade após cada golpe recebido; cair abaixo da tela custa 1. Inimigos derrotados raramente deixam um coração. Sem vida, você volta ao início da subida ou à entrada do chefe.
+- **Chefe:** todo ataque é anunciado (pule a varredura, saia da coluna marcada). A cabeça fica protegida até que as duas mãos sejam destruídas.
+- **Sair:** `ESC` volta ao Santuário, e a fase recomeça do início.
