@@ -3,6 +3,7 @@
 Protótipo de jogo retrô antológico em Python 3.10+ com `pygame-ce`. Cada fase é de um gênero diferente; textos do jogador em português.
 
 ## Comandos (Windows PowerShell)
+- Python roda sempre em UTF-8: defina `$env:PYTHONUTF8='1'` antes de qualquer comando Python e use `encoding='utf-8'` ao abrir arquivos em scripts.
 - Jogar (verificação visual, feita pelo usuário): `.\venv\Scripts\python.exe main.py`
 - Testes: `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'; .\venv\Scripts\python.exe -m unittest discover -s tests`
 

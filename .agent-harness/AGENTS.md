@@ -1,6 +1,6 @@
 # Agent Harness Bootstrap
 
-Project: **A Espada de Selamento** (Python 3.10+ / `pygame-ce`) | Runtimes: **Claude Code** and **Google Antigravity** (Windows PowerShell 5.1, `.\venv\Scripts\python.exe`, headless SDL: `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'`).
+Project: **A Espada de Selamento** (Python 3.10+ / `pygame-ce`) | Runtimes: **Claude Code** and **Google Antigravity** (Windows PowerShell 5.1, `.\venv\Scripts\python.exe`, headless SDL: `$env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'`; Python always in UTF-8: `$env:PYTHONUTF8='1'`, and `encoding='utf-8'` when scripts open files).
 
 ## Canonical Paths (from project root)
 - **Harness root**: `.agent-harness/` (instructions only).
