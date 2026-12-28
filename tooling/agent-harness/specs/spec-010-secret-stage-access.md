@@ -10,7 +10,10 @@ Acessos das fases secretas pelas fases 1, 3 e 6, e item na parede rachada da fas
 
 ## Status
 
-Draft
+QA
+
+> **Approval Record:** Explicitly approved by the user on 2026-12-28 (`Draft → Approved`).
+> **Implementation Started:** 2026-12-28 (`Approved → In Progress`), nível Full.
 
 ## Summary
 
