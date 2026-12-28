@@ -50,9 +50,9 @@ Quem explora as fases 1, 3 e 6 encontra uma passagem escondida em cada uma e abr
 
 - **[Confirmado]** As árvores da fase 3 continuam sendo destruídas com bomba.
 - **[Confirmado]** A parede rachada da fase 4 guarda um aumento de vida máxima.
-- **[A confirmar]** O aumento é de 2 pontos e vale só na fase 4, não nas outras fases.
-- **[Razoável]** O poço é acionado com `E` ou `Enter`, e está disponível desde a entrada na sala.
-- **[Razoável]** O poço e o item são formas geométricas do `pygame-ce`.
+- **[Confirmado]** O aumento é de 2 pontos e vale só na fase 4, não nas outras fases.
+- **[Confirmado]** O poço é acionado com `E` ou `Enter`, e está disponível desde a entrada na sala.
+- **[Confirmado]** O poço e o item são formas geométricas do `pygame-ce`.
 
 ## Constraints
 
@@ -64,6 +64,7 @@ Quem explora as fases 1, 3 e 6 encontra uma passagem escondida em cada uma e abr
 
 - Mudar o conteúdo, o chefe ou a dificuldade das fases secretas.
 - Salvar o progresso em disco.
+- Centralizar os controles das fases (fica para outra spec).
 - Corrigir as pendências anotadas das specs anteriores.
 
 ## Risks
