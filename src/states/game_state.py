@@ -11,7 +11,7 @@ class GameState:
         self.player_max_hp = self.DEFAULT_MAX_HP
         self.player_hp = self.DEFAULT_MAX_HP
         self.collected_seals: set[str] = set()
-        self.unlocked_stages = {"stage_01", "secret_02"}
+        self.unlocked_stages = {"stage_01"}
         self.flags = {
             "stage_01_cleared": False,
             "stage_02_cleared": False,
@@ -24,7 +24,9 @@ class GameState:
             "secret_02_cleared": False,
             "secret_03_cleared": False,
             "secret_01_unlocked": False,
+            "secret_02_unlocked": False,
             "secret_03_unlocked": False,
+            "stage_04_life_item_collected": False,
         }
         self.last_stage_id = "lobby"
 

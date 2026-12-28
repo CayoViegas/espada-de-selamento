@@ -49,7 +49,7 @@ from src.systems.stage_04_castlevania.stage_04_combat import (
     update_double_jump_relic,
     update_fourth_seal,
     update_hazards,
-    update_secret_wall_and_portal,
+    update_secret_wall_and_item,
 )
 from src.scenes.stage_04_castlevania.stage_04_hud import (
     build_minimap_surface,
@@ -67,6 +67,7 @@ class Stage04Castlevania(BaseStage):
     TILE_SIZE = TILE_SIZE
 
     PLAYER_MAX_HP = 6
+    LIFE_ITEM_BONUS_HP = 2
     PLAYER_INVULN_TIME = 1.15
     SPIKE_KNOCKBACK_VY = -245.0
 
@@ -102,7 +103,7 @@ class Stage04Castlevania(BaseStage):
         self.player = CitadelPlayer(*self.level.spawn_pos)
 
         # Combat Vitality & Checkpoint State
-        self.player_hp = self.PLAYER_MAX_HP
+        self.player_hp = self.player_max_hp
         self.invulnerable_timer = 0.0
         self.is_dead = False
         self.respawn_pos: tuple[float, float] = self.level.spawn_pos
@@ -146,6 +147,16 @@ class Stage04Castlevania(BaseStage):
         self.minimap_base: pygame.Surface = build_minimap_surface(self.level, self.secret_wall_broken)
 
         self._reset_full_stage()
+
+    @property
+    def life_item_available(self) -> bool:
+        """The max HP item stays in the alcove until collected once per game session."""
+        return not self.game_state.flags.get("stage_04_life_item_collected", False)
+
+    @property
+    def player_max_hp(self) -> int:
+        bonus = 0 if self.life_item_available else self.LIFE_ITEM_BONUS_HP
+        return self.PLAYER_MAX_HP + bonus
 
     def rebuild_minimap(self) -> None:
         """Rebuilds the pre-rendered architectural mini-map (e.g. after breaking the secret wall)."""
@@ -192,7 +203,7 @@ class Stage04Castlevania(BaseStage):
     def _respawn_at_checkpoint(self, announce: bool = True):
         """Respawns the hero at the latest activated Checkpoint with full HP and preserved upgrades."""
         self.player.reset(*self.respawn_pos, keep_upgrades=True)
-        self.player_hp = self.PLAYER_MAX_HP
+        self.player_hp = self.player_max_hp
         self.invulnerable_timer = 0.0
         self.is_dead = False
         self.in_boss_chamber = False
@@ -300,7 +311,7 @@ class Stage04Castlevania(BaseStage):
 
         # 3. Update World Enemies, Candles, Projectiles, Hearts, Secret Wall & Boss Combat
         update_combat_targets(self, dt)
-        update_secret_wall_and_portal(self, dt)
+        update_secret_wall_and_item(self, dt)
         update_boss_combat(self, dt)
         update_fourth_seal(self, dt)
 
@@ -327,7 +338,7 @@ class Stage04Castlevania(BaseStage):
                 cp.is_active = True
                 self.respawn_pos = (cp.pixel_x, cp.pixel_y)
                 self.active_checkpoint_name = cp.name
-                self.player_hp = self.PLAYER_MAX_HP
+                self.player_hp = self.player_max_hp
                 self.shake.trigger(duration=0.16, magnitude=3.0)
                 self.particles.burst(cp.pixel_x, cp.pixel_y - 18, count=22, color=COLOR_GOLD, speed=110.0, size=3.0)
                 self.particles.burst(cp.pixel_x, cp.pixel_y - 18, count=14, color=COLOR_CYAN, speed=85.0, size=2.5)

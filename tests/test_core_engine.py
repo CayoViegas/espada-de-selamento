@@ -106,7 +106,7 @@ class TestGameState(unittest.TestCase):
         self.assertEqual(state.seals_collected, 0)
         self.assertEqual(state.last_stage_id, "lobby")
         self.assertIn("stage_01", state.unlocked_stages)
-        self.assertIn("secret_02", state.unlocked_stages)
+        self.assertFalse(state.flags["secret_02_unlocked"])
 
         state.collect_seal("stage_01")
         state.collect_seal("stage_01")

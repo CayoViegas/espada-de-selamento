@@ -47,6 +47,29 @@ class BreakablePot:
         gfx.rect(surface, (200, 130, 70), (draw_rect.x + 3, draw_rect.y - 2, 16, 4))
 
 
+class SecretWell:
+    """Old stone well hiding a passage. Not solid, so it never gets in the way of a fight."""
+
+    WIDTH = 34
+    HEIGHT = 26
+    REACH = 10
+
+    def __init__(self, center_x: int, bottom: int):
+        self.rect = pygame.Rect(0, 0, self.WIDTH, self.HEIGHT)
+        self.rect.midbottom = (center_x, bottom)
+
+    def is_near(self, player_rect: pygame.Rect) -> bool:
+        return self.rect.inflate(self.REACH * 2, self.REACH * 2).colliderect(player_rect)
+
+    def draw(self, surface: pygame.Surface, offset_x: int = 0, offset_y: int = 0):
+        draw_rect = self.rect.move(offset_x, offset_y)
+        gfx.ellipse(surface, (105, 112, 128), draw_rect)
+        gfx.ellipse(surface, (60, 66, 82), draw_rect, width=2)
+        mouth = draw_rect.inflate(-10, -10)
+        gfx.ellipse(surface, (5, 7, 12), mouth)
+        gfx.ellipse(surface, (45, 85, 120), mouth, width=1)
+
+
 class DarkProjectile:
     """Ranged energy ball fired by SpitterEnemy. Can be slashed/destroyed by sword."""
 

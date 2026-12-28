@@ -92,7 +92,7 @@ def draw_stage_03_world(stage, surface: pygame.Surface, off_x: int, off_y: int):
 
 
 def _draw_secret_tree(stage, surface: pygame.Surface, cx: int, cy: int, shimmer: bool = False):
-    """Draws a distinct mystical violet-tinted tree hinting at a destructible secret path."""
+    """Draws a distinctly darker tree hinting at a destructible secret path."""
     gfx.circle(surface, stage.COLOR_SECRET_SHADOW, (cx, cy + 3), 12)
     gfx.rect(surface, stage.COLOR_SECRET_TRUNK, (cx - 4, cy + 4, 8, 8))
     gfx.circle(surface, stage.COLOR_SECRET_DARK, (cx, cy - 1), 11)
@@ -120,7 +120,7 @@ def draw_outer_trails(stage, surface: pygame.Surface, off_x: int, off_y: int):
                         _draw_secret_tree(stage, surface, tx_px + stage.TILE_SIZE // 2, ex_y - stage.TILE_SIZE // 2)
                         _draw_secret_tree(stage, surface, tx_px + stage.TILE_SIZE // 2, ex_y + stage.TILE_SIZE + stage.TILE_SIZE // 2)
                 else:
-                    # Subtle narrow line of different violet-tinted trees hinting at the hidden path
+                    # Narrow line of darker trees hinting at the hidden path
                     for tx_px in range(ex_x + stage.TILE_SIZE, INTERNAL_WIDTH + stage.TILE_SIZE, stage.TILE_SIZE):
                         _draw_secret_tree(stage, surface, tx_px + stage.TILE_SIZE // 2, ex_y + stage.TILE_SIZE // 2, shimmer=True)
             continue

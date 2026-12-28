@@ -47,10 +47,10 @@ class LobbyStage(BaseStage):
 
         # Demo portals list
         self.pedestals = create_default_pedestals()
-        # The Sewers open once the cracked wall of stage 4 has been used, and the
-        # tower once the doors of stage 6 have.
+        # Secret portals open once their hidden passage has been used: the well of
+        # stage 1, the dark trees of stage 3 and the tower doors of stage 6.
         for pedestal in self.pedestals:
-            if pedestal.stage_id in ("secret_01", "secret_03"):
+            if pedestal.stage_id.startswith("secret_"):
                 pedestal.is_ready = game_state.flags.get(f"{pedestal.stage_id}_unlocked", False)
 
         # Atmospheric particles
@@ -60,27 +60,27 @@ class LobbyStage(BaseStage):
     def enter(self, previous_stage_id: str | None = None):
         # Reposition player near the exited pedestal for continuity
         if previous_stage_id == "stage_01":
-            self.player_x, self.player_y = 160.0, 200.0
+            if self.game_state.flags.pop("stage_01_secret_warp", False):
+                # Arrived via the well -> place right beside Secret 1 pedestal
+                self.player_x, self.player_y = 320.0, 230.0
+                self.facing = (0, 1)
+                self.particles.burst(self.player_x, self.player_y, count=24, color=COLOR_PURPLE, speed=90.0, size=3.0)
+                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_GOLD, speed=65.0, size=2.5)
+            else:
+                self.player_x, self.player_y = 160.0, 200.0
         elif previous_stage_id == "stage_02":
             self.player_x, self.player_y = 100.0, 135.0
         elif previous_stage_id == "stage_03":
             if self.game_state.flags.pop("stage_03_secret_warp", False):
-                # Arrived via the hidden forest passage -> place right beside Secret 3 pedestal
-                self.player_x, self.player_y = 460.0, 222.0
+                # Arrived via the hidden forest passage -> place right beside Secret 2 pedestal
+                self.player_x, self.player_y = 480.0, 200.0
                 self.facing = (0, 1)
                 self.particles.burst(self.player_x, self.player_y, count=24, color=COLOR_PURPLE, speed=90.0, size=3.0)
                 self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_GOLD, speed=65.0, size=2.5)
             else:
                 self.player_x, self.player_y = 210.0, 135.0
         elif previous_stage_id == "stage_04":
-            if self.game_state.flags.pop("stage_04_secret_warp", False):
-                # Arrived via the cracked wall secret rift -> place right beside Secret 1 pedestal
-                self.player_x, self.player_y = 320.0, 230.0
-                self.facing = (0, 1)
-                self.particles.burst(self.player_x, self.player_y, count=24, color=COLOR_PURPLE, speed=90.0, size=3.0)
-                self.particles.burst(self.player_x, self.player_y, count=14, color=COLOR_GOLD, speed=65.0, size=2.5)
-            else:
-                self.player_x, self.player_y = 320.0, 135.0
+            self.player_x, self.player_y = 320.0, 135.0
         elif previous_stage_id == "stage_05":
             self.player_x, self.player_y = 430.0, 135.0
             if self.game_state.flags.get("stage_05_cleared", False):

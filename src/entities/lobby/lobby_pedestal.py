@@ -98,7 +98,7 @@ def create_default_pedestals() -> list[Pedestal]:
     return [
         Pedestal("stage_01", "Stage 1: A Cidade dos Murmúrios", "Zelda Top-Down Sword Combat", 160, 160, COLOR_CYAN, True),
         Pedestal("stage_02", "Stage 2: Ruínas Sagradas", "Timing Hero / Reflex RPG", 100, 95, COLOR_GOLD, True),
-        Pedestal("secret_02", "Secret 2: O Hipercubo Fraturado", "Plataforma + Grid 2x3 Shifter", 480, 160, COLOR_PURPLE, True),
+        Pedestal("secret_02", "Secret 2: O Hipercubo Fraturado", "Plataforma + Grid 2x3 Shifter", 480, 160, COLOR_PURPLE, False, "[Trancado]"),
         Pedestal("stage_03", "Stage 3: Floresta dos Ecos", "Bomberman Maze", 210, 95, COLOR_GOLD, True),
         Pedestal("stage_04", "Stage 4: Cidadela dos Esquecidos", "Castlevania / Mega Man Action", 320, 95, COLOR_GOLD, True),
         Pedestal("stage_05", "Stage 5: Colina da Floresta", "Pong Boss Battle", 430, 95, COLOR_GOLD, True),

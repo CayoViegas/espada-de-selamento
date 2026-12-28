@@ -1,5 +1,5 @@
 """
-World combat, candles, projectiles, Boss duel resolution, secret wall/portal,
+World combat, candles, projectiles, Boss duel resolution, secret wall/life item,
 Double Jump relic drop/pickup, spikes, and Fourth Cosmic Seal logic for Stage 04.
 """
 import math
@@ -201,8 +201,8 @@ def shatter_secret_wall(stage) -> None:
     stage.trigger_banner("★ PAREDE SECRETA QUEBRADA! CÂMARA OCULTA REVELADA! ★", COLOR_PURPLE, duration=2.6)
 
 
-def update_secret_wall_and_portal(stage, dt: float) -> None:
-    """Handles sword damage against the cracked Castlevania wall and Secret 1 Lobby warp portal."""
+def update_secret_wall_and_item(stage, dt: float) -> None:
+    """Handles sword damage against the cracked Castlevania wall and pickup of the max HP item."""
     if not stage.secret_wall_broken:
         if stage.player.is_attacking and stage.player.sword_hitbox:
             wall_id = id(stage.level.secret_wall_rect)
@@ -224,31 +224,16 @@ def update_secret_wall_and_portal(stage, dt: float) -> None:
                         shatter_secret_wall(stage)
                     else:
                         stage.popups.append(FloatingPopup(wx, wy - 16, "RACHADURA!", COLOR_PURPLE, 0.55, 0.55))
-    else:
-        # Ambient mystical particles from the revealed Secret Rift Portal
-        portal = stage.level.secret_portal_rect
-        if random.random() < 0.20:
-            stage.particles.burst(
-                portal.centerx + random.uniform(-10, 10),
-                portal.centery + random.uniform(-18, 18),
-                count=1,
-                color=COLOR_PURPLE if random.random() < 0.6 else COLOR_GOLD,
-                speed=28.0,
-                size=2.0,
-            )
-
-        if stage.player.get_rect().colliderect(portal):
-            pressed = stage.input_manager.just_pressed_keys
-            enter_portal = (
-                pygame.K_UP in pressed
-                or pygame.K_e in pressed
-                or pygame.K_RETURN in pressed
-            )
-            if enter_portal:
-                stage.game_state.flags["stage_04_secret_warp"] = True
-                stage.game_state.flags["secret_01_unlocked"] = True
-                if stage.scene_manager is not None:
-                    stage.scene_manager.switch_to("lobby")
+    elif stage.life_item_available and not stage.is_dead:
+        item = stage.level.life_item_rect
+        if stage.player.get_rect().colliderect(item):
+            stage.game_state.flags["stage_04_life_item_collected"] = True
+            stage.player_hp = stage.player_max_hp
+            stage.shake.trigger(duration=0.28, magnitude=4.5)
+            stage.particles.burst(item.centerx, item.centery, count=28, color=COLOR_PINK, speed=150.0, size=3.5)
+            stage.particles.burst(item.centerx, item.centery, count=18, color=COLOR_GOLD, speed=120.0, size=3.0)
+            stage.popups.append(FloatingPopup(item.centerx, item.top - 12, "VIDA CHEIA!", COLOR_PINK, 1.1, 1.1))
+            stage.trigger_banner(f"★ VIDA MÁXIMA AUMENTADA PARA {stage.player_max_hp}! ★", COLOR_PINK, duration=3.0)
 
 
 def update_fourth_seal(stage, dt: float) -> None:
@@ -436,8 +421,8 @@ def update_combat_targets(stage, dt: float) -> None:
 
         if player_rect.colliderect(heart.get_rect()):
             heart.is_collected = True
-            if stage.player_hp < stage.PLAYER_MAX_HP:
-                stage.player_hp = min(stage.PLAYER_MAX_HP, stage.player_hp + 1)
+            if stage.player_hp < stage.player_max_hp:
+                stage.player_hp = min(stage.player_max_hp, stage.player_hp + 1)
                 stage.popups.append(FloatingPopup(heart.x, heart.y - 16, "+1 HP", COLOR_GREEN, 0.70, 0.70))
             else:
                 stage.popups.append(FloatingPopup(heart.x, heart.y - 16, "HP CHEIO", COLOR_PINK, 0.55, 0.55))

@@ -1,7 +1,7 @@
 """
 World renderer for Stage 04 (Citadel of the Forgotten):
 moonlit sky/parallax silhouettes, viewport-culled tile grid, checkpoints,
-secret rift portal, floating Fourth Cosmic Seal, and world entity composition.
+max HP item, floating Fourth Cosmic Seal, and world entity composition.
 """
 import math
 import pygame
@@ -15,6 +15,7 @@ from src.core.constants import (
     COLOR_CYAN,
     COLOR_BLACK,
     COLOR_LIGHT_GRAY,
+    COLOR_PINK,
 )
 from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
@@ -167,30 +168,27 @@ def draw_checkpoints(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> 
             TextRenderer.draw_text(surface, "CHECKPOINT", cx, cy - 34, size=10, color=COLOR_LIGHT_GRAY, align="center")
 
 
-def draw_secret_portal(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> None:
-    """Renders the swirling purple Rift Portal inside the Bell Tower hidden chamber."""
-    portal = stage.level.secret_portal_rect.move(-cam_x, -cam_y)
-    if portal.right < -20 or portal.left > INTERNAL_WIDTH + 20 or portal.bottom < -20 or portal.top > INTERNAL_HEIGHT + 20:
+def draw_life_item(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> None:
+    """Renders the floating heart that raises maximum HP inside the Bell Tower hidden chamber."""
+    item = stage.level.life_item_rect.move(-cam_x, -cam_y)
+    if item.right < -40 or item.left > INTERNAL_WIDTH + 40 or item.bottom < -20 or item.top > INTERNAL_HEIGHT + 40:
         return
 
-    cx, cy = portal.center
-    pulse = int(math.sin(stage.anim_time * 5.0) * 3)
+    cx = item.centerx
+    cy = item.centery + int(math.sin(stage.anim_time * 3.8) * 3)
 
-    aura = gfx.layer(surface, (portal.width + 24, portal.height + 24), pygame.SRCALPHA)
-    gfx.ellipse(aura, (150, 60, 230, 85), (0, 0, portal.width + 24, portal.height + 24))
-    surface.blit(aura, (portal.left - 12, portal.top - 12))
+    halo = gfx.layer(surface, (48, 48), pygame.SRCALPHA)
+    gfx.circle(halo, (240, 100, 160, 80), (24, 24), 22)
+    surface.blit(halo, (cx - 24, cy - 24))
 
-    gfx.ellipse(surface, (42, 16, 68), portal)
-    gfx.ellipse(surface, COLOR_PURPLE, portal, width=3)
-    inner = portal.inflate(-10 + pulse, -14 + pulse)
-    if inner.width > 4 and inner.height > 4:
-        gfx.ellipse(surface, COLOR_CYAN, inner, width=2)
-    gfx.circle(surface, COLOR_GOLD, (cx, cy), 4)
+    # Heart: two lobes over a pointed base, with a gold "+"
+    for lobe_x in (cx - 6, cx + 6):
+        gfx.circle(surface, COLOR_PINK, (lobe_x, cy - 4), 7)
+    gfx.polygon(surface, COLOR_PINK, [(cx - 13, cy - 2), (cx + 13, cy - 2), (cx, cy + 13)])
+    gfx.rect(surface, COLOR_GOLD, (cx - 1, cy - 5, 3, 11))
+    gfx.rect(surface, COLOR_GOLD, (cx - 5, cy - 1, 11, 3))
 
-    if stage.player.get_rect().colliderect(stage.level.secret_portal_rect):
-        TextRenderer.draw_text(surface, "★ [▲ / E] PORTAL SECRETO (LOBBY) ★", cx, portal.top - 18, size=12, color=COLOR_GOLD, align="center")
-    else:
-        TextRenderer.draw_text(surface, "FENDA SECRETA", cx, portal.top - 16, size=11, color=COLOR_PURPLE, align="center")
+    TextRenderer.draw_text(surface, "VIDA MÁXIMA +2", cx, item.top - 16, size=11, color=COLOR_PINK, align="center")
 
 
 def draw_fourth_seal(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> None:
@@ -236,12 +234,12 @@ def draw_stage_world(surface: pygame.Surface, stage, cam_x: int, cam_y: int) -> 
     # 2. Visible Tile Grid (Solids, One-Way Platforms, Spikes & Boss Gate)
     draw_visible_tiles(surface, stage, cam_x, cam_y)
 
-    # 3. Sealing Brazier Checkpoints, Breakable Gothic Candles & Secret Rift Portal
+    # 3. Sealing Brazier Checkpoints, Breakable Gothic Candles & Max HP Item
     draw_checkpoints(surface, stage, cam_x, cam_y)
     for candle in stage.candles:
         candle.draw(surface, cam_x, cam_y)
-    if stage.secret_wall_broken:
-        draw_secret_portal(surface, stage, cam_x, cam_y)
+    if stage.secret_wall_broken and stage.life_item_available:
+        draw_life_item(surface, stage, cam_x, cam_y)
 
     # 4. Collectible Heart Pickups, Dropped Double Jump Relic & Floating Fourth Cosmic Seal
     for heart in stage.hearts:
