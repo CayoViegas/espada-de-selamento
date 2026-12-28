@@ -10,7 +10,10 @@ Escalada vertical com espada e chefe gigante no topo (inspirada na fase da cacho
 
 ## Status
 
-Draft
+QA
+
+> **Approval Record:** Explicitly approved by the user on 2026-12-27 (`Draft → Approved`).
+> **Implementation Started:** 2026-12-27 (`Approved → In Progress`), nível Full.
 
 ## Summary
 
@@ -49,8 +52,8 @@ Quem entra na torre pela fase 6 sobe lutando, enfrenta um chefe grande cujo padr
 ### Chefe
 - **AC-12:** No topo, a câmera para numa arena onde aparece um chefe gigante e original, com duas mãos e uma cabeça.
 - **AC-13:** As mãos atacam e podem ser golpeadas quando estão ao alcance.
-- **AC-14:** A cabeça só recebe dano quando abaixada ao alcance da espada.
-- **AC-15:** Cada mão tem resistência própria; destruída, para de atacar, e a cabeça passa a abaixar com mais frequência. O chefe só é derrotado pela cabeça, com ou sem mãos destruídas.
+- **AC-14:** A cabeça só recebe dano quando abaixada ao alcance da espada e com as duas mãos já vencidas (AC-15).
+- **AC-15:** Cada mão e a cabeça têm resistência própria. Mão destruída para de atacar. Vencidas as duas, a cabeça passa a abaixar com mais frequência. A cabeça é sempre a última a cair: com alguma mão de pé, ela não recebe dano, e o golpe mostra que está protegida. Sem nenhuma mão, ela passa a receber dano quando abaixa, e vencê-la derrota o chefe.
 - **AC-16:** Todo ataque do chefe é anunciado antes e pode ser evitado.
 - **AC-17:** Vida do jogador e do chefe ficam visíveis, e cada acerto tem resposta visual.
 
@@ -58,19 +61,21 @@ Quem entra na torre pela fase 6 sobe lutando, enfrenta um chefe grande cujo padr
 - **AC-18:** Os textos são em português, sem `▯`, desenhados em 1280x720.
 - **AC-19:** Testes automatizados completam a subida e derrotam o chefe com sequências de comandos.
 - **AC-20:** A suíte completa passa, e o `README.md` descreve a fase e os controles.
-- **AC-21 (verificação do usuário):** A fase é jogada até o fim na janela, e controles, ritmo e dificuldade são aprovados.
+- **AC-21 (verificação do usuário):** A fase é jogada até o fim na janela, entrando pela fase 6, e controles, ritmo e dificuldade são aprovados.
+- **AC-22:** Inimigos derrotados deixam cair um coração muito raramente. Coletado, ele devolve 1 ponto de vida, sem passar de 6.
 
 ## Assumptions
 
-- **[A confirmar]** Vida em 6 pontos com ponto de controle no chefe, em vez da morte em um golpe de Contra.
-- **[A confirmar]** Mãos opcionais para vencer (AC-15).
-- **[A confirmar]** Décimo selo.
-- **[A confirmar]** A passagem da fase 3 continua como está e não libera este portal.
-- **[A confirmar]** Há um comando de teste, fora do jogo, que abre com o portal liberado.
-- **[A confirmar]** Execução no nível Full.
-- **[Razoável]** Sem itens, melhorias de arma ou vidas extras.
-- **[Razoável]** Personagem, inimigos, chefe e cenário são originais, em formas geométricas do `pygame-ce`.
-- **[Razoável]** Testes que fixam o total de 9 selos são atualizados para 10.
+- **[Confirmado]** Vida em 6 pontos com ponto de controle no chefe, em vez da morte em um golpe de Contra.
+- **[Confirmado]** É preciso derrotar também as mãos para vencer, e a cabeça é a última a cair (AC-15).
+- **[Confirmado]** Décimo selo.
+- **[Confirmado]** A passagem da fase 3 continua como está e não libera este portal.
+- **[Confirmado]** Sem comando de teste que abra com o portal liberado.
+- **[Confirmado]** Execução no nível Full.
+- **[Confirmado]** Corações caem raramente dos inimigos derrotados (AC-22). Fora isso, não há itens, melhorias de arma ou vidas extras.
+- **[Confirmado]** Personagem, inimigos, chefe e cenário são originais, em formas geométricas do `pygame-ce`.
+- **[Confirmado]** Testes que fixam o total de 9 selos são atualizados para 10.
+- **[Razoável]** A chance de um coração cair é de cerca de 5% por inimigo derrotado, ajustável na verificação.
 
 ## Constraints
 
@@ -87,7 +92,7 @@ Quem entra na torre pela fase 6 sobe lutando, enfrenta um chefe grande cujo padr
 
 ## Risks
 
-- Chegar à fase exige vencer a fase 6 a cada abertura do jogo. Mitigação: o comando de teste.
+- A verificação na janela exige vencer a fase 6 a cada abertura do jogo. Mitigação: os testes automatizados cobrem a fase sem passar pela 6 (AC-19).
 - Só com espada, inimigos distantes frustram. Mitigação: todo inimigo pode ser alcançado ou evitado.
 - Um chefe grande pode ficar ilegível na tela. Mitigação: AC-16 e a verificação do usuário.
 
