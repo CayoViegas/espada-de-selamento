@@ -100,7 +100,7 @@ class TestGameState(unittest.TestCase):
 
         state = GameState()
         self.assertEqual(state.DEFAULT_MAX_HP, 6)
-        self.assertEqual(state.TOTAL_SEALS, 9)
+        self.assertEqual(state.TOTAL_SEALS, 10)
         self.assertEqual(state.player_max_hp, 6)
         self.assertEqual(state.player_hp, 6)
         self.assertEqual(state.seals_collected, 0)
@@ -117,11 +117,11 @@ class TestGameState(unittest.TestCase):
         self.assertEqual(state.seals_collected, 2)
         self.assertTrue(state.flags["stage_02_cleared"])
 
-    def test_collecting_all_nine_playable_seals_reaches_total_seals(self):
+    def test_collecting_all_ten_playable_seals_reaches_total_seals(self):
         from src.states.game_state import GameState
 
         state = GameState()
-        all_nine_stages = (
+        all_ten_stages = (
             "stage_01",
             "stage_02",
             "stage_03",
@@ -131,13 +131,14 @@ class TestGameState(unittest.TestCase):
             "stage_07",
             "secret_01",
             "secret_02",
+            "secret_03",
         )
-        for stage_id in all_nine_stages:
+        for stage_id in all_ten_stages:
             state.collect_seal(stage_id)
 
-        self.assertEqual(state.seals_collected, 9)
+        self.assertEqual(state.seals_collected, 10)
         self.assertEqual(state.seals_collected, state.TOTAL_SEALS)
-        for stage_id in all_nine_stages:
+        for stage_id in all_ten_stages:
             self.assertTrue(state.flags[f"{stage_id}_cleared"])
 
     def test_reset_for_stage_restores_hp(self):
@@ -287,6 +288,7 @@ class TestEngineAndStageSmoke(unittest.TestCase):
         "stage_07": "src.scenes.stage_07_void_cave.stage_07_scene",
         "secret_01": "src.scenes.secret_01_sewers.secret_01_scene",
         "secret_02": "src.scenes.secret_02_shifter.secret_02_scene",
+        "secret_03": "src.scenes.secret_03_tower.secret_03_scene",
     }
 
     def setUp(self):

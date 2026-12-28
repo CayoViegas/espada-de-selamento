@@ -88,7 +88,7 @@ class TestLobbySmokeLifecycle(unittest.TestCase):
 
         with patch.object(TextRenderer, "draw_text", side_effect=capture_draw_text):
             stage.draw(surface)
-            self.assertIn("★ SELOS: 0/9", rendered_texts)
+            self.assertIn("★ SELOS: 0/10", rendered_texts)
 
             rendered_texts.clear()
             for stage_id in (
@@ -101,11 +101,12 @@ class TestLobbySmokeLifecycle(unittest.TestCase):
                 "stage_07",
                 "secret_01",
                 "secret_02",
+                "secret_03",
             ):
                 game_state.collect_seal(stage_id)
 
             stage.draw(surface)
-            self.assertIn("★ SELOS: 9/9", rendered_texts)
+            self.assertIn("★ SELOS: 10/10", rendered_texts)
 
 
 class TestLobbyPedestalsCatalog(unittest.TestCase):

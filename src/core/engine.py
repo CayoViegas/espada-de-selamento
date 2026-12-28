@@ -31,6 +31,7 @@ from src.scenes.stage_06_tower_defense.stage_06_scene import Stage06TowerDefense
 from src.scenes.stage_07_void_cave.stage_07_scene import Stage07VoidCave
 from src.scenes.secret_01_sewers.secret_01_scene import Secret01Sewers
 from src.scenes.secret_02_shifter.secret_02_scene import Secret02Shifter
+from src.scenes.secret_03_tower.secret_03_scene import Secret03Tower
 
 
 class Engine:
@@ -66,6 +67,7 @@ class Engine:
         self.scene_manager.register_stage("stage_07", Stage07VoidCave)
         self.scene_manager.register_stage("secret_01", Secret01Sewers)
         self.scene_manager.register_stage("secret_02", Secret02Shifter)
+        self.scene_manager.register_stage("secret_03", Secret03Tower)
 
         # Start directly in the top-down lobby
         self.scene_manager.switch_to("lobby", immediate=True)
