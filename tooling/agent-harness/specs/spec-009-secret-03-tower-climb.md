@@ -10,10 +10,11 @@ Escalada vertical com espada e chefe gigante no topo (inspirada na fase da cacho
 
 ## Status
 
-QA
+Complete
 
 > **Approval Record:** Explicitly approved by the user on 2026-12-27 (`Draft → Approved`).
 > **Implementation Started:** 2026-12-27 (`Approved → In Progress`), nível Full.
+> **Completed:** 2026-12-27 (`QA → Complete`), após auditoria `PASS` e aprovação do usuário na janela (AC-21). Registro: `completion/completion-009-secret-03-tower-climb.md`.
 
 ## Summary
 
