@@ -279,8 +279,10 @@ class CitadelPlayer:
             if down_held and self.is_grounded:
                 # Drop through one-way platforms
                 self.drop_through_timer = self.DROP_THROUGH_DURATION
-                self.is_grounded = False
-                self.y += 2.0
+                # Never push the body into solid floor: the X collision would throw it to the floor's far end
+                if self.get_rect().move(0, 2).collidelist(solids) < 0:
+                    self.is_grounded = False
+                    self.y += 2.0
             else:
                 self.jump_buffer_timer = self.JUMP_BUFFER_TIME
 
@@ -444,6 +446,10 @@ class CitadelPlayer:
             probe_rect.height = max(self.HEIGHT, math.ceil(self.y) - probe_rect.top)
             for plat in one_way_platforms:
                 if probe_rect.colliderect(plat) and prev_bottom <= plat.top + 5:
+                    # A platform closer to the ceiling than the body's height cannot be stood on
+                    standing = pygame.Rect(probe_rect.x, plat.top - self.HEIGHT, self.WIDTH, self.HEIGHT)
+                    if standing.collidelist(solids) >= 0:
+                        continue
                     self.y = float(plat.top)
                     self.vy = 0.0
                     self.is_grounded = True

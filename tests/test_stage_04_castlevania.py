@@ -339,6 +339,60 @@ class TestStage04PlayerMobilityAndCombo(unittest.TestCase):
         self.assertEqual(player.sword_hitbox.height, player.AIR_SLASH_RADIUS * 2)
 
 
+class TestStage04NoCollisionTeleport(unittest.TestCase):
+    """Regressions: a body pushed into a long solid was thrown to the far end of it."""
+
+    def setUp(self):
+        random.seed(42)
+        self.stage, _, _, self.inp = _make_stage()
+        self.stage.enter("lobby")
+        self.stage.enemies.clear()
+
+    def _frame(self, press: tuple[int, ...] = ()):
+        press_keys(self.inp, *press)
+        self.stage.update(1.0 / 60.0)
+
+    def _assert_not_inside_solid(self):
+        rect = self.stage.player.get_rect()
+        self.assertEqual([s for s in self.stage.level.solids if rect.colliderect(s)], [])
+
+    def test_down_and_jump_while_walking_on_solid_floor_stays_in_place(self):
+        player = self.stage.player
+        for direction in (pygame.K_RIGHT, pygame.K_LEFT):
+            release_keys(self.inp, pygame.K_RIGHT, pygame.K_LEFT, pygame.K_DOWN, pygame.K_z)
+            player.reset(200.0, 816.0)
+            self._frame()
+            self._frame((direction,))
+            start_x = player.x
+            self._frame((pygame.K_DOWN, pygame.K_z))
+
+            self.assertLess(abs(player.x - start_x), 4.0)
+            self.assertEqual(player.y, 816.0)
+            self.assertFalse(self.stage.in_boss_chamber)
+
+    def test_down_and_jump_still_drops_through_one_way_platform(self):
+        player = self.stage.player
+        player.reset(8 * 24.0, 32 * 24.0)  # courtyard warm-up platform
+        self._frame()
+        self.assertTrue(player.is_grounded)
+        self._frame((pygame.K_DOWN, pygame.K_z))
+        for _ in range(20):
+            clear_frame_keys(self.inp)
+            self.stage.update(1.0 / 60.0)
+        self.assertGreater(player.y, 32 * 24.0 + 10)
+
+    def test_jump_under_low_ceiling_does_not_snap_head_into_it(self):
+        # East stairwell: the platform at row 28 sits only 24 px below the ceiling.
+        player = self.stage.player
+        player.reset(1582.0, 30 * 24.0)
+        self._frame()
+        self._frame((pygame.K_z,))
+        for _ in range(60):
+            clear_frame_keys(self.inp)
+            self.stage.update(1.0 / 60.0)
+            self._assert_not_inside_solid()
+
+
 class TestStage04CombatCandlesCheckpointsBossAndSecret(unittest.TestCase):
     def setUp(self):
         init_headless_pygame()
