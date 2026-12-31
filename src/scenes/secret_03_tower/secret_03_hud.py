@@ -9,9 +9,11 @@ from src.core.constants import (
     INTERNAL_WIDTH,
 )
 from src.entities.secret_03_tower import secret_03_layout as layout
-from src.entities.secret_03_tower.secret_03_boss import HAND_HP, HEAD_HP
+from src.entities.secret_03_tower.secret_03_boss import HEAD_HP, REVIVING
+from src.scenes.secret_03_tower.secret_03_boss_renderer import REVIVE
 from src.shared.render import gfx
 from src.shared.ui.text_renderer import TextRenderer
+from src.systems.secret_03_tower.secret_03_boss_fight import REVIVE_WARNING
 from src.systems.secret_03_tower.secret_03_session import MAX_HP
 
 CONTROLS_TEXT = "WASD/Setas: mover   Z/Espaço: pular   X/J: espada   ↓+pulo: descer   R: reiniciar   ESC: sair"
@@ -27,6 +29,15 @@ def _bar(surface, label: str, x: int, part_hp: int, full: int, color) -> None:
     for index in range(full):
         cell = (x + 5 + index * 7, 5, 6, 10)
         gfx.rect(surface, color if index < part_hp else (52, 46, 62), cell)
+
+
+def _hand_bar(surface, label: str, x: int, hand) -> None:
+    """A coming-back fist refills its bar in violet before it counts as alive."""
+    if hand.phase == REVIVING:
+        filled = int(hand.max_hp * (1 - hand.steps_left / REVIVE_WARNING))
+        _bar(surface, label, x, filled, hand.max_hp, REVIVE)
+    else:
+        _bar(surface, label, x, hand.hp, hand.max_hp, (175, 190, 205))
 
 
 def draw_hud(surface: pygame.Surface, session) -> None:
@@ -51,14 +62,9 @@ def draw_hud(surface: pygame.Surface, session) -> None:
         return
     boss = session.boss
     left, right = boss.hands
-    _bar(surface, "Mão esq.", 178, left.hp, HAND_HP, (175, 190, 205))
-    head_color = (100, 225, 255) if boss.alive_hands else (255, 130, 70)
-    _bar(surface, "Cabeça", 302, boss.head.hp, HEAD_HP, head_color)
-    _bar(surface, "Mão dir.", 446, right.hp, HAND_HP, (175, 190, 205))
-    state = "protegida" if boss.alive_hands else "exposta"
-    TextRenderer.draw_text(
-        surface, f"Cabeça {state}", INTERNAL_WIDTH - 6, 10, size=14, color=head_color, align="midright"
-    )
+    _hand_bar(surface, "Mão esq.", 178, left)
+    _bar(surface, "Cabeça", 278, boss.head.hp, HEAD_HP, (255, 130, 70))
+    _hand_bar(surface, "Mão dir.", 510, right)
 
 
 def draw_victory(surface: pygame.Surface, seals: int, total: int, can_confirm: bool) -> None:

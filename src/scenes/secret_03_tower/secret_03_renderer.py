@@ -205,7 +205,7 @@ class TowerRenderer:
             gfx.polygon(surface, (255, 210, 220), points, 1)
 
         if session.in_arena:
-            draw_boss(surface, session.boss, now, ox, sy, stage.protected_time > 0)
+            draw_boss(surface, session.boss, player.hitbox, now, ox, sy)
 
         # Blinks while invulnerable.
         if not session.invulnerable_steps or session.invulnerable_steps // 8 % 2 == 0 or session.victory:
