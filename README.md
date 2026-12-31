@@ -89,5 +89,8 @@ python main.py
 - **Objetivo:** subir a torre e derrotar o Colosso no topo. Vencer rende um selo.
 - **Combate:** só a espada. Ela golpeia para os lados, para cima (`W`/`▲` + golpe) e, no ar, para baixo (`S`/`▼` + golpe).
 - **Vida:** 6 pontos, com um instante de invulnerabilidade após cada golpe recebido; cair abaixo da tela custa 1. Inimigos derrotados raramente deixam um coração. Sem vida, você volta ao início da subida ou à entrada do chefe.
-- **Chefe:** todo ataque é anunciado (pule a varredura, saia da coluna marcada). A cabeça fica protegida até que as duas mãos sejam destruídas.
+- **Chefe:** todo ataque é anunciado (pule a varredura, saia da coluna marcada). A cabeça pode ser ferida sempre que desce até o alcance da espada, com as mãos de pé ou não, e vencê-la encerra a luta. Um golpe que acerta o herói recolhe na hora: só quem desvia ganha a abertura.
+- **Tiros da cabeça:** ela atira durante toda a luta, e mais vezes sem mãos. O brilho na boca avisa o tipo: o dardo laranja segue reto; o orbe magenta (com uma mira sobre o herói) persegue por um tempo e depois segue reto. A espada destrói os dois; cada acerto tira 1 ponto de vida.
+- **Mãos que renascem:** cada mão destruída volta depois de um tempo, mesmo que a outra continue de pé, com cada vez menos vida: metade na primeira volta, um quarto na segunda e assim por diante (6, 3, 2, 1), sempre pelo menos 1. Derrubar as mãos é opcional: sem elas, só a cabeça ataca, mas atira mais.
+- **Laser:** com uma mão destruída, a outra passa a alternar os golpes dela com um laser. A mira tracejada segue o herói, trava (linha contínua, "TRAVOU!") e só então o raio sai: saia da linha correndo. A espada não o corta, e o acerto tira 1 ponto de vida. Se o raio errar, a mão desce ao chão e pode ser golpeada.
 - **Sair:** `ESC` volta ao Santuário, e a fase recomeça do início.

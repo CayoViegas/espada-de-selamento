@@ -31,8 +31,12 @@ EFFECTS = {
     "debris_fall": ((170, 160, 150), 5, 40.0, 0.0, 0.0),
     "boss_strike": ((255, 160, 80), 0, 0.0, 0.12, 2.0),
     "boss_hit": ((255, 240, 180), 14, 130.0, 0.1, 2.0),
-    "boss_protected": ((110, 230, 255), 12, 90.0, 0.0, 0.0),
     "hand_destroyed": ((200, 190, 175), 50, 170.0, 0.4, 5.0),
+    "hand_reviving": ((176, 128, 255), 20, 90.0, 0.0, 0.0),
+    "hand_revived": ((225, 205, 255), 30, 140.0, 0.15, 2.0),
+    "boss_shot": ((255, 225, 200), 8, 70.0, 0.0, 0.0),
+    "shot_destroyed": ((220, 250, 255), 18, 140.0, 0.05, 1.0),
+    "shot_hit": ((255, 130, 90), 12, 110.0, 0.0, 0.0),
     "boss_defeated": ((255, 210, 110), 90, 220.0, 0.7, 6.0),
 }
 
@@ -42,7 +46,6 @@ class Secret03Tower(BaseStage):
 
     CONFIRM_DELAY = 0.8  # s before the final screen accepts a key
     BANNER_TIME = 2.0
-    PROTECTED_TIME = 1.0  # s the "head is protected" message stays up
 
     def __init__(self, scene_manager, game_state, input_manager):
         super().__init__(scene_manager, game_state, input_manager)
@@ -65,7 +68,6 @@ class Secret03Tower(BaseStage):
         self.pressed: set[int] = set()
         self.banner = ""
         self.banner_time = 0.0
-        self.protected_time = 0.0
         self.particles.particles.clear()
 
     def handle_event(self, event: pygame.event.Event):
@@ -95,7 +97,6 @@ class Secret03Tower(BaseStage):
         self.particles.update(dt)
         self.shake.update(dt)
         self.banner_time = max(0.0, self.banner_time - dt)
-        self.protected_time = max(0.0, self.protected_time - dt)
 
         if self.session.victory:
             self.won_time += dt
@@ -112,8 +113,14 @@ class Secret03Tower(BaseStage):
         self.accumulator += dt
         while self.accumulator >= DT - 1e-9 and not self.session.victory:
             self.accumulator -= DT
+            shots = list(self.session.boss.shots)
             self.session.step(self._commands())
             self.pressed.clear()
+            for shot in shots:  # walls, floor and fading end a shot without an event
+                if shot not in self.session.boss.shots:
+                    self.particles.burst(
+                        shot.x, shot.y, count=6, color=(235, 190, 220), speed=60.0, size=3.0
+                    )
             self.react(self.session.events)
 
     def react(self, events: list[tuple[str, float, float]]) -> None:
@@ -129,14 +136,13 @@ class Secret03Tower(BaseStage):
                     self.shake.trigger(seconds, pixels)
             if name == "arena_entered":
                 self._announce("O Colosso da Torre desperta!")
-            elif name == "boss_protected":
-                self.protected_time = self.PROTECTED_TIME
             elif name == "hand_destroyed":
                 left = len(self.session.boss.alive_hands)
-                self._announce("Falta uma mão!" if left else "A cabeça está exposta!")
+                self._announce("Uma mão caiu!" if left else "As duas mãos caíram!")
+            elif name == "hand_revived":
+                self._announce("A mão voltou!")
             elif name == "restart":
                 self.particles.particles.clear()
-                self.protected_time = 0.0
                 self._announce("De volta ao último ponto de controle")
             elif name == "boss_defeated":
                 self.game_state.collect_seal("secret_03")

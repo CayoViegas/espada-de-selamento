@@ -5,17 +5,25 @@ from unittest import mock
 import pygame
 
 from tests.helpers import init_headless_pygame, key_down, key_up
-from tests.test_secret_03_boss import boss_bot, lower
+from src.entities.secret_03_tower import Commands
+from tests.test_secret_03_boss import FLOOR, arena, boss_bot, double_blow, lower, swing_at
 from tests.test_secret_03_climb import bot as climb_bot
 
 from src.core.input_manager import InputManager
 from src.core.scene_manager import SceneManager
+from src.entities.secret_03_tower.secret_03_boss import (
+    DESTROYED, HAND_HOMES, HOMING, REVIVING, STRAIGHT, Shot,
+)
+from src.scenes.secret_03_tower import secret_03_boss_renderer as boss_art
 from src.scenes.lobby.lobby_stage import LobbyStage
 from src.scenes.secret_03_tower.secret_03_scene import Secret03Tower
 from src.shared.render import Canvas
 from src.shared.ui.text_renderer import TextRenderer
 from src.states.game_state import GameState
 from src.systems.secret_03_tower import DT
+from src.systems.secret_03_tower.secret_03_boss_fight import (
+    LASER_AIM, LASER_LOCK, REVIVE_WARNING, SHOT_WARNING,
+)
 
 FRAME = 1.0 / 60.0
 KEYS = {
@@ -126,7 +134,8 @@ class TestFlow(unittest.TestCase):
         climb_bot.target = None
         play(stage, inp, climb_bot, lambda: stage.session.in_arena)
         self.assertIn("Colosso", texts(stage))
-        self.assertIn("Cabeça protegida", texts(stage))
+        self.assertIn("Cabeça", texts(stage))
+        self.assertNotIn("protegida", texts(stage))
         play(stage, inp, boss_bot, lambda: stage.session.victory)
         self.assertEqual(state.collected_seals, {"secret_03"})
         self.assertTrue(state.flags["secret_03_cleared"])
@@ -148,6 +157,14 @@ class TestFlow(unittest.TestCase):
         drawn = texts(lobby)
         self.assertIn("SELOS: 1/10", drawn)
         self.assertIn("CONCLUÍDO", drawn)
+
+    def test_dying_on_the_step_of_the_last_blow_collects_no_seal(self):
+        stage, _, state, _ = make_stage()
+        stage.session = arena()
+        double_blow(stage.session)
+        stage.react(stage.session.events)
+        self.assertFalse(stage.session.victory)
+        self.assertEqual(state.collected_seals, set())
 
 
 class TestControls(unittest.TestCase):
@@ -223,35 +240,6 @@ class TestPresentation(unittest.TestCase):
         for part in ("Vida", "espada", "ESC"):
             self.assertIn(part, drawn)
 
-    def test_a_blocked_head_is_signalled(self):
-        stage, _, _, inp = make_stage()
-        climb_bot.target = None
-        play(stage, inp, climb_bot, lambda: stage.session.in_arena)
-        stage.react([("boss_protected", 320.0, 110.0)])
-        self.assertIn("PROTEGIDA", texts(stage))
-
-    def test_the_protected_message_stays_readable_for_about_a_second(self):
-        stage, _, _, inp = make_stage()
-        climb_bot.target = None
-        play(stage, inp, climb_bot, lambda: stage.session.in_arena)
-        inp.current_keys.clear()
-        stage.react([("boss_protected", 300.0, 200.0)])
-        for _ in range(48):  # 0.8 s
-            frame(stage, inp)
-        self.assertIn("PROTEGIDA", texts(stage))
-        for _ in range(30):
-            frame(stage, inp)
-        self.assertNotIn("PROTEGIDA", texts(stage))
-
-    def test_the_protected_message_goes_away_with_the_last_hand(self):
-        stage, _, _, inp = make_stage()
-        climb_bot.target = None
-        play(stage, inp, climb_bot, lambda: stage.session.in_arena)
-        stage.react([("boss_protected", 320.0, 110.0)])
-        for hand in stage.session.boss.hands:
-            hand.hp = 0
-        self.assertNotIn("PROTEGIDA", texts(stage))
-
     def test_a_head_the_sword_cannot_reach_is_not_drawn_as_open(self):
         stage, _, _, inp = make_stage()
         climb_bot.target = None
@@ -275,6 +263,154 @@ class TestPresentation(unittest.TestCase):
         boss.head.connected = True  # its dive touched the player
         boss.head.begin("return", 60)
         self.assertEqual(gold_pixels(), 0)
+
+
+def pixels(stage, color, rect):
+    """Physical pixels of exactly `color` inside the logical `rect`."""
+    canvas = Canvas((640, 360), 2)
+    stage.draw(canvas)
+    left, top, width, height = (int(v) * 2 for v in rect)
+    return sum(
+        tuple(canvas.surface.get_at((x, y)))[:3] == color
+        for x in range(left, left + width)
+        for y in range(top, top + height)
+    )
+
+
+class TestBossFightArt(unittest.TestCase):
+    def setUp(self):
+        self.stage, _, _, self.inp = make_stage()
+        self.stage.session = arena()
+        self.boss = self.stage.session.boss
+
+    def fell(self, index, phase, steps):
+        hand = self.boss.hands[index]
+        hand.hp = 0
+        hand.x, hand.y = HAND_HOMES[index][1:]
+        hand.begin(phase, steps)
+        return hand
+
+    def test_each_shot_kind_has_its_own_look_on_its_rect(self):
+        for kind, own, other in (
+            (STRAIGHT, boss_art.STRAIGHT_SHOT, boss_art.HOMING_SHOT),
+            (HOMING, boss_art.HOMING_SHOT, boss_art.STRAIGHT_SHOT),
+        ):
+            shot = Shot(kind, 250.0, 220.0, 0.8, 0.4, 0, 100)
+            self.boss.shots[:] = [shot]
+            with self.subTest(kind=kind):
+                # Most of the 12x12 rect is painted, and not with the other colour.
+                self.assertGreater(pixels(self.stage, own, shot.rect), 150)
+                self.assertEqual(pixels(self.stage, other, shot.rect), 0)
+
+    def test_the_charge_shows_its_kind_and_homing_marks_the_player(self):
+        body = self.stage.session.player.hitbox
+        around = body.inflate(36, 20)
+        mouth = pygame.FRect(0, 0, 40, 40)
+        mouth.center = self.boss.shot_origin
+        for kind, color in ((STRAIGHT, boss_art.STRAIGHT_SHOT), (HOMING, boss_art.HOMING_SHOT)):
+            self.boss.charge, self.boss.charge_steps = kind, SHOT_WARNING // 3
+            with self.subTest(kind=kind):
+                self.assertGreater(pixels(self.stage, color, mouth), 40)
+                self.assertEqual(pixels(self.stage, color, around) > 0, kind == HOMING)
+        self.boss.charge_steps = SHOT_WARNING  # on hold: nothing is about to fire
+        self.assertEqual(pixels(self.stage, boss_art.HOMING_SHOT, around), 0)
+        self.assertLess(pixels(self.stage, boss_art.HOMING_SHOT, mouth), 200)
+
+    def test_a_reviving_hand_is_announced_and_its_bar_fills(self):
+        bar = (183, 5, 42, 10)  # the left hand, in the HUD
+        hand = self.fell(0, DESTROYED, 500)
+        rubble = (hand.x - 30, FLOOR - 12, 60, 12)
+        self.assertGreater(pixels(self.stage, boss_art.RUBBLE, rubble), 0)
+        self.assertNotIn("VOLTANDO", texts(self.stage))
+        self.assertEqual(pixels(self.stage, boss_art.REVIVE, bar), 0)
+        hand.begin(REVIVING, REVIVE_WARNING // 2)
+        self.assertIn("VOLTANDO", texts(self.stage))
+        self.assertEqual(pixels(self.stage, boss_art.RUBBLE, rubble), 0)
+        self.assertEqual(pixels(self.stage, boss_art.REVIVE, bar), 3 * 12 * 20)
+        self.stage.react([("hand_revived", hand.x, hand.y)])
+        self.assertIn("A mão voltou", texts(self.stage))
+
+    def test_nothing_says_the_head_is_guarded_by_the_hands(self):
+        head = self.boss.head
+        self.assertEqual(pixels(self.stage, (100, 225, 255), head.rect.inflate(30, 30)), 0)
+        lower(head)
+        self.boss._wait = 10**9
+        swing_at(self.stage.session, head)
+        self.stage.react(self.stage.session.events)
+        drawn = texts(self.stage).lower()
+        for index in (0, 1):
+            hand = self.fell(index, DESTROYED, 500)
+            self.stage.react([("hand_destroyed", hand.x, hand.y)])
+            drawn += texts(self.stage).lower()
+        self.stage.react([("hand_revived", 150.0, 160.0)])
+        drawn += texts(self.stage).lower()
+        for word in ("protegida", "exposta", "derrote", "falta"):
+            self.assertNotIn(word, drawn)
+
+    def test_a_victory_with_hands_standing_brings_the_whole_colossus_down(self):
+        head = self.boss.head
+        head.hp = 1
+        lower(head)
+        swing_at(self.stage.session, head)
+        self.stage.react(self.stage.session.events)
+        self.assertTrue(self.stage.session.victory)
+        self.assertEqual(self.stage.game_state.collected_seals, {"secret_03"})
+        with mock.patch.object(boss_art, "draw_rubble") as rubble, mock.patch.object(
+            boss_art, "draw_hand"
+        ) as fist:
+            self.assertIn("O COLOSSO DA TORRE CAIU!", texts(self.stage))
+        self.assertEqual(rubble.call_count, 3)  # the head and both fists
+        fist.assert_not_called()
+
+    def test_the_laser_aim_lock_and_ray_look_different(self):
+        hand = self.fell(1, DESTROYED, 10**9)
+        hand = self.boss.hands[0]
+        session = self.stage.session
+        session.player.x = 420.0
+        self.boss._shot_timer = 10**9
+        self.boss._wait, self.boss._turn = 1, 0
+        session.step(Commands())
+        self.assertEqual(hand.attack, "laser")
+        painted, words = {}, {}
+        for phase, steps in (("warn", LASER_AIM - 1), ("lock", 2), ("strike", LASER_LOCK)):
+            for _ in range(steps):
+                session.invulnerable_steps = 10
+                session.step(Commands())
+            self.assertEqual(hand.phase, phase)
+            (x0, y0), (x1, y1) = self.boss.beam()
+            stretch = pygame.FRect(0, 0, 40, 40)
+            stretch.center = x0 + (x1 - x0) * 0.6, y0 + (y1 - y0) * 0.6
+            painted[phase] = pixels(self.stage, boss_art.LASER, stretch)
+            words[phase] = texts(self.stage)
+        self.assertGreater(painted["warn"], 0)
+        self.assertGreater(painted["lock"], 2 * painted["warn"])
+        self.assertGreater(painted["strike"], 2 * painted["lock"])
+        self.assertEqual([("TRAVOU!" in words[p]) for p in words], [False, True, False])
+        self.assertNotIn("PULE!", words["warn"])
+
+    def test_the_hand_bar_has_as_many_cells_as_the_hand_has_health(self):
+        bar = (183, 5, 42, 10)  # the left hand, in the HUD
+        hand = self.boss.hands[0]
+        for full in (6, 3, 1):
+            hand.hp = hand.max_hp = full
+            with self.subTest(full=full):
+                self.assertEqual(pixels(self.stage, (175, 190, 205), bar), full * 12 * 20)
+                self.assertEqual(pixels(self.stage, (52, 46, 62), bar), 0)
+        self.fell(0, REVIVING, REVIVE_WARNING // 3)
+        hand.max_hp = 3
+        self.assertEqual(pixels(self.stage, boss_art.REVIVE, bar), 2 * 12 * 20)
+        self.assertEqual(pixels(self.stage, (52, 46, 62), bar), 12 * 20)
+
+    def test_a_shot_that_ends_leaves_a_burst(self):
+        session = self.stage.session
+        destroyed = [("shot_destroyed", 100.0, 100.0)]
+        self.stage.react(destroyed)
+        self.assertTrue(self.stage.particles.particles)
+        self.stage.particles.particles.clear()
+        self.boss.shots[:] = [Shot(STRAIGHT, 400.0, FLOOR - 7.0, 0.0, 1.4, 0, 100)]
+        frame(self.stage, self.inp, dt=DT)
+        self.assertEqual(session.boss.shots, [])
+        self.assertTrue(self.stage.particles.particles)
 
 
 if __name__ == "__main__":
